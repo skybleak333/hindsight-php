@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fedoseev\Hindsight;
 
 use BackedEnum;
+use Composer\InstalledVersions;
 use DateTimeInterface;
 use InvalidArgumentException;
 use Fedoseev\Hindsight\Exceptions\ApiException;
@@ -29,6 +30,8 @@ final class Transport
 {
     private readonly string $baseUrl;
 
+    private readonly string $userAgent;
+
     /**
      * @param  array<string, string>  $headers
      */
@@ -42,6 +45,7 @@ final class Transport
         private readonly ?LoggerInterface $logger = null,
     ) {
         $this->baseUrl = rtrim($baseUrl, '/');
+        $this->userAgent = 'hindsight-php/'.self::installedVersion();
     }
 
     /**
@@ -55,7 +59,7 @@ final class Transport
         $request = $this->requests
             ->createRequest($method, $this->baseUrl.$path.($queryString === '' ? '' : '?'.$queryString))
             ->withHeader('Accept', 'application/json')
-            ->withHeader('User-Agent', 'hindsight-php/'.Hindsight::VERSION);
+            ->withHeader('User-Agent', $this->userAgent);
 
         if ($this->apiKey !== null && $this->apiKey !== '') {
             $request = $request->withHeader('Authorization', 'Bearer '.$this->apiKey);
@@ -116,6 +120,27 @@ final class Transport
         }
 
         return Fields::map(['payload' => $payload], 'payload') ?? [];
+    }
+
+    private static function installedVersion(): string
+    {
+        $package = 'fedoseev/hindsight-php';
+
+        if (! class_exists(InstalledVersions::class) || ! InstalledVersions::isInstalled($package)) {
+            return 'dev';
+        }
+
+        $version = InstalledVersions::getPrettyVersion($package);
+
+        if ($version === null || str_ends_with($version, '-dev')) {
+            return 'dev';
+        }
+
+        if (preg_match('/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/D', $version, $matches) !== 1) {
+            return 'dev';
+        }
+
+        return $matches[1];
     }
 
     /**

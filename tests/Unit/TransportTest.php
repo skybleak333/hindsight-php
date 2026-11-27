@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Unit;
 
+use Composer\InstalledVersions;
 use Fedoseev\Hindsight\Exceptions\ApiException;
 use Fedoseev\Hindsight\Exceptions\AuthenticationException;
 use Fedoseev\Hindsight\Exceptions\ConfigurationException;
@@ -32,7 +33,11 @@ final class TransportTest extends ClientTestCase
         $this->assertSent('GET', '/version');
         $this->assertSame('Bearer hsk_test', $request->getHeaderLine('Authorization'));
         $this->assertSame('application/json', $request->getHeaderLine('Accept'));
-        $this->assertSame('hindsight-php/'.Hindsight::VERSION, $request->getHeaderLine('User-Agent'));
+        $version = (string) InstalledVersions::getPrettyVersion('fedoseev/hindsight-php');
+        $expectedVersion = str_starts_with($version, 'dev-') || str_ends_with($version, '-dev')
+            ? 'dev'
+            : ltrim($version, 'v');
+        $this->assertSame('hindsight-php/'.$expectedVersion, $request->getHeaderLine('User-Agent'));
         $this->assertFalse($request->hasHeader('Content-Type'));
     }
 
@@ -50,9 +55,13 @@ final class TransportTest extends ClientTestCase
     {
         $http = (new FakeHttpClient)->json(['status' => 'healthy']);
 
-        (new Hindsight('http://localhost:8888', httpClient: $http, headers: ['X-Tenant' => 'acme']))->health();
+        (new Hindsight('http://localhost:8888', httpClient: $http, headers: [
+            'X-Tenant' => 'acme',
+            'User-Agent' => 'acme/1.0',
+        ]))->health();
 
         $this->assertSame('acme', $http->lastRequest()->getHeaderLine('X-Tenant'));
+        $this->assertSame('acme/1.0', $http->lastRequest()->getHeaderLine('User-Agent'));
     }
 
     public function test_a_base_url_with_a_path_prefix_is_kept(): void
