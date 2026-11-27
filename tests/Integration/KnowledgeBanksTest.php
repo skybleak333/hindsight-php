@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Integration;
 
+use Fedoseev\Hindsight\Hindsight;
 use Fedoseev\Hindsight\TagsMatch;
+use Fedoseev\Hindsight\Testing\FakeServer;
+use Fedoseev\Hindsight\Tests\Support\ContractCheckingClient;
 use Fedoseev\Hindsight\Tests\Support\OpenApiContract;
 use PHPUnit\Framework\TestCase;
 
@@ -98,5 +101,49 @@ final class KnowledgeBanksTest extends TestCase
         $request = $this->recorder->lastRequest();
         $contract->assertRequest($request);
         $contract->assertServerResponse($request->getMethod(), $request->getUri()->getPath(), $this->recorder->lastBody(), $status);
+    }
+
+    public function test_the_fake_matches_text_document_replacements_and_filters(): void
+    {
+        if (getenv('HINDSIGHT_TEST_KNOWLEDGE_BANKS') !== '1') {
+            $this->markTestSkipped('Enable this test with a Hindsight 1.3 server.');
+        }
+
+        $this->connectToHindsight();
+        $this->hindsight->request('GET', '/openapi.json');
+        $spec = $this->recorder->lastBody();
+        $this->assertIsObject($spec);
+        $contract = OpenApiContract::fromDocument($spec);
+        $fake = new Hindsight('http://hindsight.test', httpClient: new ContractCheckingClient(new FakeServer, $contract));
+
+        foreach ([$this->hindsight, $fake] as $client) {
+            $this->assertTrue($client->version()['features']['knowledge_banks']);
+            $bank = 'hindsight-php-knowledge-'.bin2hex(random_bytes(6));
+            $document = ['document_id' => 'returns', 'text' => 'Atlas kettles can be returned within fourteen days.', 'tags' => ['approved', 'public']];
+            $client->createKnowledgeBank($bank);
+            try {
+                $client->ingestKnowledgeTexts($bank, [
+                    $document,
+                    ['document_id' => 'draft', 'text' => 'Atlas kettles can be returned within seven days.', 'tags' => ['draft']],
+                ]);
+                $unchanged = $client->ingestKnowledgeTexts($bank, [[...$document, 'tags' => ['public', 'approved']]], async: true);
+                $this->assertSame(['returns'], $unchanged['unchanged_document_ids']);
+                $this->assertSame([], $unchanged['operation_ids']);
+
+                $updated = $client->ingestKnowledgeTexts($bank, [[...$document, 'text' => 'Atlas kettles can be returned within thirty days.']], async: true);
+                $this->assertTrue($client->waitForKnowledgeBankOperation($bank, $updated['operation_ids'][0])->isCompleted());
+                $hits = $client->searchKnowledgeBank($bank, 'How many days to return an Atlas kettle?', tags: ['approved'], tagsMatch: TagsMatch::AllStrict)['results'];
+
+                $this->assertSame(['returns'], array_column($hits, 'document_id'));
+                $this->assertSame(['returns.md'], array_column($hits, 'filename'));
+                $this->assertSame([0], array_column($hits, 'index'));
+                $this->assertSame(['Atlas kettles can be returned within thirty days.'], array_column($hits, 'text'));
+
+                $client->deleteKnowledgeDocument($bank, 'returns');
+                $this->assertSame(['draft'], array_column($client->listKnowledgeDocuments($bank)['documents'], 'document_id'));
+            } finally {
+                $client->deleteKnowledgeBank($bank);
+            }
+        }
     }
 }

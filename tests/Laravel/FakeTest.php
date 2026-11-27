@@ -30,6 +30,18 @@ final class FakeTest extends TestCase
         $this->assertSame($fake, app('hindsight'));
     }
 
+    public function test_a_knowledge_search_uses_the_fake_through_the_facade(): void
+    {
+        HindsightFacade::fake();
+        HindsightFacade::createKnowledgeBank('manuals');
+        HindsightFacade::ingestKnowledgeTexts('manuals', [['document_id' => 'returns', 'text' => 'Fourteen days.']]);
+
+        $hits = app(Hindsight::class)->searchKnowledgeBank('manuals', 'Returns?', documentIds: ['returns']);
+
+        HindsightFacade::assertKnowledgeSearched('manuals', fn (string $query, array $request): bool => $query === 'Returns?' && $request['document_ids'] === ['returns']);
+        $this->assertSame(['Fourteen days.'], array_column($hits['results'], 'text'));
+    }
+
     public function test_an_agent_with_memory(): void
     {
         HindsightFacade::fake(['user-1' => [['text' => 'Alice is on the Pro plan', 'tags' => ['user:1']]]]);

@@ -748,6 +748,28 @@ It is simpler than the server on purpose: a stored item becomes one memory with 
 
 For a test that depends on list ordering by timestamp, a time window, linked entities or curation state, stub the list response with `respondTo()`.
 
+### Test code that uses Knowledge Banks
+
+The same fake supports text documents in Hindsight 1.3 Knowledge Banks. Create a bank, index a fixture, then call your application's search as usual.
+
+```php
+Hindsight::fake();
+Hindsight::createKnowledgeBank('product-manuals');
+Hindsight::ingestKnowledgeTexts('product-manuals', [[
+    'document_id' => 'atlas-returns',
+    'text' => 'Atlas kettles can be returned within fourteen days of delivery.',
+    'tags' => ['approved'],
+]]);
+
+$hits = Hindsight::searchKnowledgeBank('product-manuals', 'Can I return an Atlas kettle?', tags: ['approved']);
+Hindsight::assertKnowledgeSearched('product-manuals', fn (string $query) => $query === 'Can I return an Atlas kettle?');
+$this->assertSame('atlas-returns', $hits['results'][0]['document_id']);
+```
+
+The fake stores one passage per document. Search returns every passage that passes the document, tag and media-type filters, in insertion order. It does not score the query, split text or apply a token budget. Stub multimodal search, ingest strategies and exact ranking with `respondTo()`.
+
+Ingest with the same document ID replaces the old text. Sending the same text, filename and tag set is a no-op. Queued ingests finish immediately, so you can exercise `waitForKnowledgeBankOperation()`. Listing and deleting operate on the same stored documents.
+
 To check a single HTTP call yourself, bind any PSR-18 client as `hindsight.http` before the client is first used, for example Guzzle's `MockHandler`.
 
 ## How this package is tested

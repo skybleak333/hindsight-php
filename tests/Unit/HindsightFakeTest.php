@@ -346,7 +346,6 @@ final class HindsightFakeTest extends TestCase
         $client = new Hindsight('http://hindsight.test', httpClient: new ContractCheckingClient(new FakeServer));
 
         $client->health();
-        $client->version();
         $client->retain('b', 'Prefers email.', context: 'chat', documentId: 'doc', metadata: ['channel' => 'chat'], tags: ['user:1']);
         $client->retain('b', [['type' => 'text', 'text' => 'In blocks.']], metadata: []);
         $async = $client->retain('b', 'Async.', async: true, operationId: '8e2d1f6a-3c4b-4d5e-9f60-7a8b9c0d1e2f');

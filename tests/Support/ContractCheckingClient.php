@@ -13,11 +13,14 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class ContractCheckingClient implements ClientInterface
 {
-    public function __construct(private readonly ClientInterface $client) {}
+    public function __construct(
+        private readonly ClientInterface $client,
+        private readonly ?OpenApiContract $contract = null,
+    ) {}
 
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
-        $contract = OpenApiContract::for($request->getMethod(), $request->getUri()->getPath());
+        $contract = $this->contract ?? OpenApiContract::for($request->getMethod(), $request->getUri()->getPath());
         $contract->assertRequest($request);
 
         $response = $this->client->sendRequest($request);

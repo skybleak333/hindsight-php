@@ -17,7 +17,7 @@ use Psr\Http\Message\ResponseInterface;
 /**
  * An in-memory stand-in for the Hindsight API, behind HindsightFake.
  *
- * It answers retain, recall, list memories, delete bank, reflect, operation status, health and version,
+ * It answers retain, recall, list memories, delete bank, reflect, operation status, health, version and text Knowledge Bank requests,
  * with three simplifications: a retained item is stored as one memory with its text unchanged (no fact
  * extraction), recall returns every memory of the bank that passes the type and tag filters (no ranking, no
  * token budget), and async work is finished at once.
@@ -26,6 +26,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class FakeServer implements ClientInterface
 {
+    use SimulatesKnowledgeBanks;
+
     private const BANK_PATH = '#^/v1/default/banks/([^/]+)(?:/(memories/recall|memories/list|memories|reflect|operations/([^/]+)))?$#';
 
     /** @var array<string, list<array<string, mixed>>> Memories by bank, as recall returns them. */
@@ -58,6 +60,9 @@ final class FakeServer implements ClientInterface
      */
     public function seed(string $bankId, array $memories): void
     {
+        if (isset($this->knowledgeBanks[$bankId])) {
+            throw new LogicException("Cannot seed memories in knowledge bank '{$bankId}'.");
+        }
         $this->memories[$bankId] ??= [];
 
         foreach ($memories as $memory) {
@@ -157,6 +162,10 @@ final class FakeServer implements ClientInterface
             $bankId = rawurldecode($match[1]);
             $endpoint = $match[2] ?? '';
 
+            if (isset($this->knowledgeBanks[$bankId])) {
+                return self::json(['detail' => "'{$bankId}' is a knowledge bank; use ".self::knowledgeBankPath($bankId)], 400);
+            }
+
             $response = match (true) {
                 $method === 'POST' && $endpoint === 'memories' => $this->retain($bankId, $body),
                 $method === 'POST' && $endpoint === 'memories/recall' => $this->recall($bankId, $body),
@@ -170,6 +179,11 @@ final class FakeServer implements ClientInterface
             if ($response !== null) {
                 return $response;
             }
+        }
+
+        $knowledge = $this->knowledgeRequest($method, $path, $body, $request->getUri()->getQuery());
+        if ($knowledge !== null) {
+            return $knowledge;
         }
 
         throw new LogicException(
@@ -529,7 +543,7 @@ final class FakeServer implements ClientInterface
         $names = ['observations', 'mcp', 'worker', 'bank_config_api', 'bank_llm_health', 'file_upload_api',
             'document_export_api', 'document_import_api', 'audit_log', 'llm_trace', 'store_document_text'];
 
-        return array_fill_keys($names, false);
+        return array_fill_keys($names, false) + ['knowledge_banks' => true];
     }
 
     private static function uuid(): string

@@ -23,6 +23,7 @@ use PHPUnit\Framework\Assert as PHPUnit;
  * an unknown update_mode or a missing content, and 400 for an append without a document_id. Other invalid
  * fields are not checked. It does not extract facts (a retained item is one memory with its text as
  * sent), does not rank, and finishes async work at once. Reflect answers with the text set by reflectUsing().
+ * Knowledge Banks keep one passage per text document and apply the requested source filters.
  */
 final class HindsightFake extends Hindsight
 {
@@ -159,6 +160,16 @@ final class HindsightFake extends Hindsight
     public function assertReflected(string $bankId, Closure|int|null $callback = null): void
     {
         $this->assertSent('reflect', $bankId, $callback, 'reflected on');
+    }
+
+    /**
+     * Assert a text Knowledge Bank search by query and request body, or by the number of requests made.
+     *
+     * @param  (Closure(string, array<string, mixed>): bool)|int|null  $callback
+     */
+    public function assertKnowledgeSearched(string $bankId, Closure|int|null $callback = null): void
+    {
+        $this->assertSent('knowledgeSearch', $bankId, $callback, 'searched for knowledge passages');
     }
 
     /**

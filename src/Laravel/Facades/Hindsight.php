@@ -85,6 +85,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static void assertRecalled(string $bankId, \Closure|int|null $callback = null)
  * @method static void assertNotRecalled(string $bankId, \Closure|null $callback = null)
  * @method static void assertReflected(string $bankId, \Closure|int|null $callback = null)
+ * @method static void assertKnowledgeSearched(string $bankId, \Closure|int|null $callback = null)
  * @method static list<array<string, mixed>> retained(string $bankId, \Closure|null $callback = null)
  * @method static list<array<string, mixed>> recalls(string $bankId)
  *

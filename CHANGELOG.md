@@ -2,6 +2,12 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `Hindsight::fake()` supports text Knowledge Bank documents, filtered search, document replacement and queued ingest. Assert the query and filters with `assertKnowledgeSearched()`.
+
 ## [0.18.0] - 2026-11-26
 
 ### Added
