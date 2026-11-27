@@ -11,6 +11,7 @@ use Fedoseev\Hindsight\Exceptions\ApiException;
 use Fedoseev\Hindsight\Exceptions\ConnectionException;
 use Fedoseev\Hindsight\Exceptions\UnexpectedResponseException;
 use Fedoseev\Hindsight\Responses\Fields;
+use GuzzleHttp\Psr7\MultipartStream;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -64,7 +65,11 @@ final class Transport
             $request = $request->withHeader($name, $value);
         }
 
-        if ($body !== null) {
+        if ($body instanceof MultipartStream) {
+            $request = $request
+                ->withHeader('Content-Type', 'multipart/form-data; boundary='.$body->getBoundary())
+                ->withBody($body);
+        } elseif ($body !== null) {
             // Invalid UTF-8, e.g. a truncated multibyte character in user input, becomes U+FFFD instead of failing the call.
             $json = json_encode(
                 $body === [] ? new stdClass : $body,

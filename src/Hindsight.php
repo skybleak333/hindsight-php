@@ -16,6 +16,8 @@ use Fedoseev\Hindsight\Responses\ReflectResponse;
 use Fedoseev\Hindsight\Responses\RetainResponse;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Psr7\MultipartStream;
+use InvalidArgumentException;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
@@ -497,6 +499,50 @@ class Hindsight
     public function deleteKnowledgeBank(string $bankId): array
     {
         return $this->transport->json('DELETE', Transport::path(self::KNOWLEDGE_BANKS_PATH.'/%s', $bankId));
+    }
+
+    /**
+     * Upload local files for background indexing. Every path becomes one document.
+     *
+     * @param  list<array{path: string, filename?: string|null, document_id?: string|null, tags?: list<string>, strategy?: string|null}>  $files
+     * @return array<string, mixed> Contains document_ids, operation_ids and unchanged_document_ids.
+     */
+    public function ingestKnowledgeFiles(string $bankId, #[SensitiveParameter] array $files): array
+    {
+        if ($files === [] || ! array_is_list($files)) {
+            throw new InvalidArgumentException('Supply a non-empty list of knowledge files.');
+        }
+
+        $parts = [];
+        $options = [];
+        $hasOptions = false;
+        foreach ($files as $index => $file) {
+            $path = $file['path'];
+            $filename = $file['filename'] ?? basename($path);
+            if ($filename === '' || strpbrk($filename, "\"\\/\r\n\0") !== false) {
+                throw new InvalidArgumentException("Knowledge file {$index} needs a filename without path separators, quotes or line breaks.");
+            }
+
+            $stream = is_file($path) ? @fopen($path, 'rb') : false;
+            if ($stream === false) {
+                throw new InvalidArgumentException("Knowledge file {$index} must be a readable local file.");
+            }
+            $parts[] = ['name' => 'files', 'filename' => $filename, 'contents' => $stream];
+
+            $option = self::withoutNulls([
+                'document_id' => $file['document_id'] ?? null,
+                'tags' => $file['tags'] ?? null,
+                'strategy' => $file['strategy'] ?? null,
+            ]);
+            $hasOptions = $hasOptions || $option !== [];
+            $options[] = (object) $option;
+        }
+
+        if ($hasOptions) {
+            $parts[] = ['name' => 'request', 'contents' => json_encode(['files' => $options], JSON_THROW_ON_ERROR)];
+        }
+
+        return $this->transport->json('POST', Transport::path(self::KNOWLEDGE_BANKS_PATH.'/%s/files/ingest', $bankId), new MultipartStream($parts));
     }
 
     /**

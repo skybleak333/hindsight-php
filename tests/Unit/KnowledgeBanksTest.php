@@ -6,6 +6,7 @@ namespace Fedoseev\Hindsight\Tests\Unit;
 
 use Fedoseev\Hindsight\Exceptions\OperationFailedException;
 use Fedoseev\Hindsight\TagsMatch;
+use InvalidArgumentException;
 
 final class KnowledgeBanksTest extends ClientTestCase
 {
@@ -50,6 +51,76 @@ final class KnowledgeBanksTest extends ClientTestCase
         $this->assertSame($queued, $this->hindsight->ingestKnowledgeTexts('manuals', $items, async: true));
         $this->assertSent('POST', self::PATH.'/manuals/ingest');
         $this->assertSame(['items' => $items, 'async' => true], $this->http->lastJson());
+    }
+
+    public function test_it_uploads_files_with_positionally_aligned_options(): void
+    {
+        $manual = __DIR__.'/../Fixtures/knowledge-bank/atlas-manual.pdf';
+        $warranty = __DIR__.'/../Fixtures/knowledge-bank/atlas-warranty.md';
+        $queued = ['document_ids' => ['generated-id', 'atlas-warranty'], 'operation_ids' => ['op-1', 'op-1'], 'unchanged_document_ids' => []];
+        $this->http->json($queued, status: 202);
+
+        $this->assertSame($queued, $this->hindsight->ingestKnowledgeFiles('product manuals', [
+            ['path' => $manual],
+            ['path' => $warranty, 'filename' => 'warranty.md', 'document_id' => 'atlas-warranty', 'tags' => ['approved'], 'strategy' => 'default'],
+        ]));
+        $this->assertSent('POST', self::PATH.'/product%20manuals/files/ingest');
+        $request = $this->http->lastRequest();
+        $this->assertSame('Bearer hsk_test', $request->getHeaderLine('Authorization'));
+        $header = $request->getHeaderLine('Content-Type');
+        $this->assertStringStartsWith('multipart/form-data; boundary=', $header);
+        $boundary = substr($header, strlen('multipart/form-data; boundary='));
+        $parts = explode('--'.$boundary, (string) $request->getBody());
+        $this->assertCount(5, $parts);
+        $this->assertStringContainsString('name="files"; filename="atlas-manual.pdf"', $parts[1]);
+        $this->assertStringContainsString("\r\n\r\n%PDF-1.4", $parts[1]);
+        $this->assertStringContainsString('name="files"; filename="warranty.md"', $parts[2]);
+        $this->assertStringContainsString('Spare Atlas filters', $parts[2]);
+        $this->assertStringContainsString('name="request"', $parts[3]);
+        $this->assertJsonStringEqualsJsonString(
+            '{"files":[{},{"document_id":"atlas-warranty","tags":["approved"],"strategy":"default"}]}',
+            trim(explode("\r\n\r\n", $parts[3], 2)[1]),
+        );
+    }
+
+    public function test_it_omits_the_options_field_when_using_all_defaults(): void
+    {
+        $this->http->json(['document_ids' => ['generated-id']], status: 202);
+        $this->hindsight->ingestKnowledgeFiles('manuals', [['path' => __DIR__.'/../Fixtures/knowledge-bank/atlas-warranty.md']]);
+
+        $body = (string) $this->http->lastRequest()->getBody();
+        $this->assertStringContainsString('name="files"; filename="atlas-warranty.md"', $body);
+        $this->assertStringNotContainsString('name="request"', $body);
+    }
+
+    public function test_it_rejects_unreadable_files_before_sending_the_batch(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Knowledge file 1 must be a readable local file.');
+
+        try {
+            $this->hindsight->ingestKnowledgeFiles('manuals', [
+                ['path' => __DIR__.'/../Fixtures/knowledge-bank/atlas-warranty.md'],
+                ['path' => __DIR__.'/../Fixtures/knowledge-bank/missing.pdf'],
+            ]);
+        } finally {
+            $this->assertSame([], $this->http->requests);
+        }
+    }
+
+    public function test_it_rejects_invalid_multipart_filenames_before_sending(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Knowledge file 0 needs a filename');
+
+        try {
+            $this->hindsight->ingestKnowledgeFiles('manuals', [[
+                'path' => __DIR__.'/../Fixtures/knowledge-bank/atlas-warranty.md',
+                'filename' => "invalid\nname.md",
+            ]]);
+        } finally {
+            $this->assertSame([], $this->http->requests);
+        }
     }
 
     public function test_it_searches_with_document_filters_and_keeps_source_fields(): void

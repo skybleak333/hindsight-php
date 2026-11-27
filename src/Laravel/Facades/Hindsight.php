@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static array<string, mixed> listKnowledgeBanks(?string $search = null, ?int $limit = null, ?int $offset = null)
  * @method static array<string, mixed> getKnowledgeBank(string $bankId)
  * @method static array<string, mixed> deleteKnowledgeBank(string $bankId)
+ * @method static array<string, mixed> ingestKnowledgeFiles(string $bankId, list<array{path: string, filename?: string|null, document_id?: string|null, tags?: list<string>, strategy?: string|null}> $files)
  * @method static array<string, mixed> ingestKnowledgeTexts(string $bankId, list<array{text: string, document_id?: string|null, filename?: string|null, tags?: list<string>, strategy?: string|null}> $items, bool $async = false)
  * @method static array<string, mixed> searchKnowledgeBank(string $bankId, ?string $query = null, ?int $maxTokens = null, list<string>|null $tags = null, \Fedoseev\Hindsight\TagsMatch|string $tagsMatch = \Fedoseev\Hindsight\TagsMatch::Any, list<string>|null $documentIds = null, array<string, mixed> $options = [])
  * @method static array<string, mixed> listKnowledgeDocuments(string $bankId, ?string $search = null, ?string $status = null, ?string $mediaType = null, list<string>|null $tags = null, ?int $limit = null, ?int $offset = null)

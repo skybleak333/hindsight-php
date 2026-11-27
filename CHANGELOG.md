@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows [Kee
 ### Added
 
 - `Hindsight::fake()` supports text Knowledge Bank documents, filtered search, document replacement and queued ingest. Assert the query and filters with `assertKnowledgeSearched()`.
+- Stream local PDFs and other source files to Hindsight 1.3 Knowledge Banks with `ingestKnowledgeFiles()`.
 
 ## [0.18.0] - 2026-11-26
 

@@ -103,6 +103,60 @@ final class KnowledgeBanksTest extends TestCase
         $contract->assertServerResponse($request->getMethod(), $request->getUri()->getPath(), $this->recorder->lastBody(), $status);
     }
 
+    public function test_it_uploads_a_file_batch_and_finds_the_original_pdf_page(): void
+    {
+        if (getenv('HINDSIGHT_TEST_KNOWLEDGE_BANKS') !== '1') {
+            $this->markTestSkipped('Enable this test with a Hindsight 1.3 server.');
+        }
+        $this->connectToHindsight();
+        $this->hindsight->request('GET', '/openapi.json');
+        $spec = $this->recorder->lastBody();
+        $this->assertIsObject($spec);
+        $contract = OpenApiContract::fromDocument($spec);
+
+        $bank = 'hindsight-php-knowledge-files-'.bin2hex(random_bytes(6));
+        $this->hindsight->createKnowledgeBank($bank);
+        $files = [
+            ['path' => __DIR__.'/../Fixtures/knowledge-bank/atlas-manual.pdf', 'document_id' => 'atlas-manual', 'tags' => ['approved']],
+            ['path' => __DIR__.'/../Fixtures/knowledge-bank/atlas-warranty.md', 'document_id' => 'atlas-warranty'],
+        ];
+        try {
+            $queued = $this->hindsight->ingestKnowledgeFiles($bank, $files);
+            $request = $this->recorder->lastRequest();
+            $contract->assertServerResponse('POST', $request->getUri()->getPath(), $this->recorder->lastBody(), 202);
+            $this->assertSame(['atlas-manual', 'atlas-warranty'], $queued['document_ids']);
+            $this->assertCount(2, $queued['operation_ids']);
+            $this->assertSame($queued['operation_ids'][0], $queued['operation_ids'][1]);
+            $this->assertTrue($this->hindsight->waitForKnowledgeBankOperation($bank, $queued['operation_ids'][0], timeout: 60)->isCompleted());
+            $this->assertSame('ready', $this->hindsight->getKnowledgeDocument($bank, 'atlas-warranty')['status']);
+
+            $hits = $this->hindsight->searchKnowledgeBank(
+                $bank,
+                'How many days do I have to return my Atlas kettle?',
+                tags: ['approved'],
+                tagsMatch: TagsMatch::AllStrict,
+                documentIds: ['atlas-manual'],
+                options: ['enable_reranking' => false],
+            )['results'];
+            $this->assertLastExchange($contract);
+            $this->assertNotEmpty($hits);
+            $this->assertSame('atlas-manual', $hits[0]['document_id']);
+            $this->assertSame('atlas-manual.pdf', $hits[0]['filename']);
+            $this->assertSame(2, $hits[0]['page']);
+            $this->assertStringContainsString('fourteen days', $hits[0]['text']);
+            $this->assertStringEndsWith('/documents/atlas-manual/file', $hits[0]['document_url']);
+            $original = $this->hindsight->request('GET', $hits[0]['document_url']);
+            $this->assertIsString($original);
+            $this->assertSame(file_get_contents($files[0]['path']), $original);
+
+            $unchanged = $this->hindsight->ingestKnowledgeFiles($bank, $files);
+            $this->assertSame(['atlas-manual', 'atlas-warranty'], $unchanged['unchanged_document_ids']);
+            $this->assertSame([], $unchanged['operation_ids']);
+        } finally {
+            $this->hindsight->deleteKnowledgeBank($bank);
+        }
+    }
+
     public function test_the_fake_matches_text_document_replacements_and_filters(): void
     {
         if (getenv('HINDSIGHT_TEST_KNOWLEDGE_BANKS') !== '1') {

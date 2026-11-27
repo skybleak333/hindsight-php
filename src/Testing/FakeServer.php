@@ -134,7 +134,9 @@ final class FakeServer implements ClientInterface
 
         $method = $request->getMethod();
         $path = $request->getUri()->getPath();
-        $body = json_decode((string) $request->getBody(), true);
+        $body = str_starts_with($request->getHeaderLine('Content-Type'), 'multipart/form-data')
+            ? null
+            : json_decode((string) $request->getBody(), true);
         $body = is_array($body) ? $body : [];
 
         foreach ($this->stubs as $stub) {

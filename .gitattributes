@@ -1,4 +1,5 @@
 * text=auto eol=lf
+*.pdf binary
 
 /.github export-ignore
 /tests export-ignore

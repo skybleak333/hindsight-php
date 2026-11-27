@@ -288,6 +288,34 @@ From a checkout with Composer dependencies installed, run [the complete example]
 php examples/knowledge-bank.php
 ```
 
+### Upload a PDF and cite a page
+
+`ingestKnowledgeFiles()` streams local files to Hindsight, which indexes them in the background. You can give each file a stable `document_id`, tags and an ingestion strategy. Hindsight returns the same operation ID for files queued together. Uploading the same file again with the same ID and settings may return it in `unchanged_document_ids` without scheduling another operation. [File ingest API](https://hindsight.vectorize.io/developer/api/knowledge-banks#ingest-files)
+
+```php
+$upload = $hindsight->ingestKnowledgeFiles('product-manuals', [[
+    'path' => '/srv/policies/atlas-manual.pdf',
+    'document_id' => 'atlas-manual',
+    'tags' => ['approved'],
+]]);
+
+foreach (array_unique($upload['operation_ids']) as $operationId) {
+    $hindsight->waitForKnowledgeBankOperation('product-manuals', $operationId);
+}
+
+$found = $hindsight->searchKnowledgeBank(
+    'product-manuals',
+    'How long can I return my Atlas kettle?',
+    documentIds: ['atlas-manual'],
+);
+
+foreach ($found['results'] as $hit) {
+    printf("%s, page %d — %s#page=%d\n", $hit['filename'], $hit['page'], $hit['document_url'], $hit['page']);
+}
+```
+
+The document URL is a path on your Hindsight server. Fetch it through the client with `request('GET', $hit['document_url'])` when it requires authentication. The PDF page number is one-based. In Laravel tests, you can stub the upload with `Hindsight::fake()->respondTo()`.
+
 ## Webhooks
 
 Subscribe to `retain.completed` to react when Hindsight finishes storing a document. `createWebhook()` registers the receiver for a bank. `listWebhookDeliveries()` shows delivery status, attempt count and the last response status. Use its `next_cursor` to request the next page. [Hindsight webhook events](https://hindsight.vectorize.io/developer/api/webhooks)
