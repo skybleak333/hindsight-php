@@ -128,7 +128,7 @@ final class KnowledgeBanksTest extends ClientTestCase
 
     public function test_it_uploads_files_with_positionally_aligned_options(): void
     {
-        $manual = __DIR__.'/../Fixtures/knowledge-bank/atlas-manual.pdf';
+        $manual = __DIR__.'/../../examples/fixtures/atlas-manual.pdf';
         $warranty = __DIR__.'/../Fixtures/knowledge-bank/atlas-warranty.md';
         $queued = ['document_ids' => ['generated-id', 'atlas-warranty'], 'operation_ids' => ['op-1', 'op-1'], 'unchanged_document_ids' => []];
         $this->http->json($queued, status: 202);

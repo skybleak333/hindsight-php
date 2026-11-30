@@ -239,9 +239,11 @@ jobs:
           HINDSIGHT_TEST_KNOWLEDGE_BANKS: ${{ matrix.hindsight == '1.3.0' && '1' || '0' }}
         run: vendor/bin/phpunit --testsuite integration
 
-      - name: Run the knowledge bank example
+      - name: Run the knowledge bank examples
         if: matrix.hindsight == '1.3.0'
-        run: php examples/knowledge-bank.php
+        run: |
+          php examples/knowledge-bank.php
+          php examples/knowledge-bank-pdf.php
 
       - name: Hindsight log
         if: always()

@@ -290,6 +290,12 @@ php examples/knowledge-bank.php
 
 ### Upload a PDF and cite a page
 
+Run [the PDF example](examples/knowledge-bank-pdf.php) with Hindsight 1.3 and Composer dependencies installed. It uploads the bundled two-page manual, finds the 14-day return policy on page 2, and checks the streamed download against the upload with SHA-256. The example prints the citation path and deletes its temporary bank afterward. Set `HINDSIGHT_URL` if your server listens at a different URL.
+
+```sh
+php examples/knowledge-bank-pdf.php
+```
+
 `ingestKnowledgeFiles()` streams local files to Hindsight, which indexes them in the background. You can give each file a stable `document_id`, tags and an ingestion strategy. Hindsight returns the same operation ID for files queued together. Uploading the same file again with the same ID and settings may return it in `unchanged_document_ids` without scheduling another operation. [File ingest API](https://hindsight.vectorize.io/developer/api/knowledge-banks#ingest-files)
 
 ```php
@@ -810,7 +816,7 @@ To check a single HTTP call yourself, bind any PSR-18 client as `hindsight.http`
 ## How this package is tested
 
 - **OpenAPI checks validate requests and responses** against the pinned [1.1.0](tests/Fixtures/openapi-1.1.0.json) and [1.2.1](tests/Fixtures/openapi-1.2.1.json) documents. For knowledge banks, unit tests check the outgoing request and the integration test validates it against the running 1.3 server's OpenAPI document. The schema checks reject misspelled fields the server would otherwise ignore.
-- **CI starts real Hindsight 1.1.0, 1.2.0, 1.2.1, 1.2.3 and 1.3.0 servers** (`hindsight-api-slim` with local ONNX embeddings and no LLM) and runs the integration suite against them, including a Laravel AI agent and a Symfony AI agent that each remember a fact from one conversation in the next. The 1.3 job also indexes a knowledge document, searches for it and runs the example.
+- **CI starts real Hindsight 1.1.0, 1.2.0, 1.2.1, 1.2.3 and 1.3.0 servers** (`hindsight-api-slim` with local ONNX embeddings and no LLM) and runs the integration suite against them, including a Laravel AI agent and a Symfony AI agent that each remember a fact from one conversation in the next. The 1.3 job also runs the Markdown and PDF examples end to end.
 - **The fake is checked against the same OpenAPI document and against real servers.** A unit test validates the request and response for each endpoint the fake simulates. The integration suite compares tag filters, document replacement, missing banks, pagination, bank deletion, rejected retains and accepted timestamps with the real servers.
 - **Queued retains run through Laravel's `queue:work --once` command** on the database queue driver, inside the test process with time travel: a job released while Hindsight answers `503` is stored once it is back, a retry after a lost answer sends the same operation ID, only the last failed attempt is reported, and a `401` fails the job without retries. Against a real server, a job run twice is one operation and one memory, while the same async retain sent twice without an operation ID stores two copies.
 - PHPStan at level 9. The client reads response fields without trusting their types, so an unexpected value from the server becomes `null` instead of a `TypeError`.

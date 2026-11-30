@@ -117,7 +117,7 @@ final class KnowledgeBanksTest extends TestCase
         $bank = 'hindsight-php-knowledge-files-'.bin2hex(random_bytes(6));
         $this->hindsight->createKnowledgeBank($bank);
         $files = [
-            ['path' => __DIR__.'/../Fixtures/knowledge-bank/atlas-manual.pdf', 'document_id' => 'atlas-manual', 'tags' => ['approved']],
+            ['path' => __DIR__.'/../../examples/fixtures/atlas-manual.pdf', 'document_id' => 'atlas-manual', 'tags' => ['approved']],
             ['path' => __DIR__.'/../Fixtures/knowledge-bank/atlas-warranty.md', 'document_id' => 'atlas-warranty'],
         ];
         try {
