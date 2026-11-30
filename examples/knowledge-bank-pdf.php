@@ -37,25 +37,19 @@ try {
         throw new RuntimeException('Expected the return policy on page 2.');
     }
 
-    $response = $hindsight->downloadKnowledgeDocument($bank, $hit['document_id']);
-    $body = $response->getBody();
-    $hash = hash_init('sha256');
-    try {
-        while (! $body->eof()) {
-            hash_update($hash, $body->read(8192));
-        }
-    } finally {
-        $body->close();
+    $copy = tempnam(sys_get_temp_dir(), 'hindsight-pdf-');
+    if ($copy === false) {
+        throw new RuntimeException('Could not reserve a path for the downloaded PDF.');
     }
-
-    $downloadHash = hash_final($hash);
-    if ($downloadHash !== $expectedHash) {
-        throw new RuntimeException('The downloaded PDF differs from the uploaded file.');
+    try {
+        $hindsight->downloadKnowledgeDocumentToFile($bank, $hit['document_id'], $copy, expectedSha256: $expectedHash);
+    } finally {
+        unlink($copy);
     }
 
     printf("%s · page %d\n%s\n", $hit['filename'], $hit['page'], trim($hit['text']));
     printf("Original file URL for this temporary bank\n%s%s#page=%d\n", rtrim($url, '/'), $hit['document_url'], $hit['page']);
-    printf("Downloaded SHA-256 %s matches the upload.\n", $downloadHash);
+    printf("Downloaded SHA-256 %s matches the upload.\n", $expectedHash);
 } finally {
     $hindsight->deleteKnowledgeBank($bank);
 }

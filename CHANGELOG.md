@@ -9,6 +9,7 @@ All notable changes to this package are documented here. The format follows [Kee
 - `Hindsight::fake()` supports text Knowledge Bank documents, filtered search, document replacement and queued ingest. Assert the query and filters with `assertKnowledgeSearched()`.
 - Stream local PDFs and other source files to Hindsight 1.3 Knowledge Banks with `ingestKnowledgeFiles()`.
 - Download an original Knowledge Bank file with `downloadKnowledgeDocument()`. The PSR-7 response exposes the file stream and its headers.
+- Save an original Knowledge Bank file with `downloadKnowledgeDocumentToFile()`. The SDK verifies SHA-256 while streaming and replaces the destination only when the bytes match.
 - Pass a stored operation UUID to Laravel's `RetainMemory` so independently dispatched jobs for the same event share one async retain.
 
 ### Fixed

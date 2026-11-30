@@ -616,6 +616,18 @@ class Hindsight
         return $this->transport->getStream(Transport::path(self::KNOWLEDGE_BANKS_PATH.'/%s/documents/%s/file', $bankId, $documentId));
     }
 
+    /**
+     * Save a verified original file, replacing the destination after the whole stream matches.
+     *
+     * @param  string  $expectedSha256  A digest of the approved file from a trusted source.
+     *
+     * @throws Exceptions\DocumentDownloadException if the file could not be verified or saved.
+     */
+    public function downloadKnowledgeDocumentToFile(string $bankId, string $documentId, string $destination, string $expectedSha256): void
+    {
+        VerifiedDownload::save($destination, $expectedSha256, fn (): ResponseInterface => $this->downloadKnowledgeDocument($bankId, $documentId));
+    }
+
     /** @return array<string, mixed> */
     public function deleteKnowledgeDocument(string $bankId, string $documentId): array
     {

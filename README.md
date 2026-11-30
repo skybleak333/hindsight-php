@@ -329,6 +329,19 @@ $body = $original->getBody();
 
 The PSR-7 response includes the original bytes and headers such as `Content-Type`. The built-in HTTP client reads the file on demand, so you can copy the stream to disk or forward it to your application response. Close the body when you're done. A custom PSR-18 client controls how it reads the response. To stub a download, pass a closure returning a fresh PSR-7 response to the fake's `respondTo()` method.
 
+To save a verified local copy, pass the SHA-256 of the approved file from an earlier upload or a saved catalog.
+
+```php
+$hindsight->downloadKnowledgeDocumentToFile(
+    'product-manuals',
+    'atlas-manual',
+    '/srv/policies/atlas-manual.pdf',
+    expectedSha256: $approvedSha256,
+);
+```
+
+The method hashes the stream as it writes a temporary file in the destination directory. It replaces the destination in one rename after verification. If the stream breaks or the bytes differ, the previous copy is preserved and the temporary file is removed. Verification and write failures raise `DocumentDownloadException`. The destination directory must already exist. The saved file keeps the temporary file's permissions.
+
 ## Webhooks
 
 Subscribe to `retain.completed` to react when Hindsight finishes storing a document. `createWebhook()` registers the receiver for a bank. `listWebhookDeliveries()` shows delivery status, attempt count and the last response status. Use its `next_cursor` to request the next page. [Hindsight webhook events](https://hindsight.vectorize.io/developer/api/webhooks)

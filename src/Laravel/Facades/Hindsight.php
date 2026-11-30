@@ -43,6 +43,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static array<string, mixed> listKnowledgeDocuments(string $bankId, ?string $search = null, ?string $status = null, ?string $mediaType = null, list<string>|null $tags = null, ?int $limit = null, ?int $offset = null)
  * @method static array<string, mixed> getKnowledgeDocument(string $bankId, string $documentId)
  * @method static \Psr\Http\Message\ResponseInterface downloadKnowledgeDocument(string $bankId, string $documentId)
+ * @method static void downloadKnowledgeDocumentToFile(string $bankId, string $documentId, string $destination, string $expectedSha256)
  * @method static array<string, mixed> deleteKnowledgeDocument(string $bankId, string $documentId)
  * @method static \Fedoseev\Hindsight\Responses\Operation getKnowledgeBankOperation(string $bankId, string $operationId)
  * @method static \Fedoseev\Hindsight\Responses\Operation waitForKnowledgeBankOperation(string $bankId, string $operationId, float $timeout = 60.0, float $interval = 0.5)
