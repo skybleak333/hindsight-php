@@ -4,12 +4,15 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-30
+
 ### Added
 
 - `Hindsight::fake()` supports text Knowledge Bank documents, filtered search, document replacement and queued ingest. Assert the query and filters with `assertKnowledgeSearched()`.
 - Stream local PDFs and other source files to Hindsight 1.3 Knowledge Banks with `ingestKnowledgeFiles()`.
 - Download an original Knowledge Bank file with `downloadKnowledgeDocument()`. The PSR-7 response exposes the file stream and its headers.
 - Save an original Knowledge Bank file with `downloadKnowledgeDocumentToFile()`. The SDK verifies SHA-256 while streaming and replaces the destination only when the bytes match.
+- Run the bundled PDF example to upload a manual, cite its matching page and verify the original file after downloading.
 - Pass a stored operation UUID to Laravel's `RetainMemory` so independently dispatched jobs for the same event share one async retain.
 
 ### Fixed
@@ -172,6 +175,7 @@ First release. Tested against Hindsight 1.1.0, Laravel 12 and 13, and Laravel AI
 - `withTimeout()` for a copy of the client with a shorter timeout. The middleware and tools use short timeouts by default, so a hung server does not hold up an agent for two minutes.
 - `ConfigurationException` for a malformed URL, thrown when the client is created.
 
+[0.19.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.0
 [0.18.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.18.0
 [0.17.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.17.0
 [0.16.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.16.0
