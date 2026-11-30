@@ -690,9 +690,22 @@ RetainMemory::dispatch("user-{$user->id}", 'Upgraded to the Pro plan.', tags: ['
 What the job does:
 
 - **Retries while the Hindsight API is unavailable.** A refused connection, a timeout, `408`, `429` or a `5xx` answer sends the job back to the queue: six attempts, 10 seconds, 1, 5, 15 and 15 minutes apart, so a memory gets through an outage of about half an hour. Attempts before the last go back with a warning in the log; only a failure on the last attempt is reported, so an outage does not send six exceptions per memory to your error tracker.
-- **Never stores a memory twice.** The job gets an operation ID when it is dispatched and sends it with every attempt. Hindsight treats an async retain with an operation ID it has already seen as the same operation, so a retry after a lost answer adds nothing. That includes two attempts at the same moment: [Hindsight's own tests](https://github.com/vectorize-io/hindsight/blob/v1.2.0/hindsight-api-slim/tests/test_async_retain_operation_id.py) cover simultaneous submissions with one ID. The ID comes from `random_bytes()`, not `Str::uuid()`, so `Str::freezeUuids()` in your tests does not give every job the same one.
+- **Reuses the operation ID on every attempt.** Each job gets a fresh UUID by default. Hindsight returns the original operation when an async retain repeats its ID, including after a lost response. [Hindsight retry contract](https://hindsight.vectorize.io/developer/api/retain#safe-retries-with-operation_id)
 - **Keeps the time of the conversation.** The job sends the time it was dispatched as the memory's timestamp, so an exchange that waited in the queue during an outage is not dated by the moment a worker got to it.
 - **Fails at once when a retry cannot help.** A wrong API key (`401`/`403`), a rejected request (other `4xx`) or a malformed `HINDSIGHT_URL` fails the job without retries and reports the exception, so it reaches your error tracker and not only the `failed_jobs` table.
+
+If your listener can dispatch the same event more than once, pass a UUID stored with that event. Reuse it for the same retain and allocate a different UUID for each distinct write.
+
+```php
+RetainMemory::dispatch(
+    "user-{$user->id}",
+    'Upgraded to the Pro plan.',
+    documentId: 'billing-history',
+    updateMode: 'append',
+    timestamp: $event->occurredAt,
+    operationId: $event->memoryOperationId,
+);
+```
 
 The job is done once Hindsight has accepted the retain. Fact extraction then runs on the server, and if it fails there, for example because the server's LLM provider is down, the server retries a few times and marks the operation failed. The job cannot see that. Find such operations with `listOperations($bank, status: 'failed')` and queue them again with `retryOperation()`.
 

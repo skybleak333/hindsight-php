@@ -272,6 +272,33 @@ final class QueuedRetainTest extends TestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $first->operationId);
     }
 
+    public function test_two_jobs_can_reuse_the_operation_id_of_one_event(): void
+    {
+        $server = new FakeServer;
+        $client = new AnswerLosingClient(new ContractCheckingClient($server), losses: 0);
+        $this->app->instance(Hindsight::class, new Hindsight('http://hindsight.test', httpClient: $client));
+        $operationId = 'f29db753-cb1c-4a12-ab42-29bc8e603cb3';
+
+        for ($dispatch = 0; $dispatch < 2; $dispatch++) {
+            RetainMemory::dispatch(
+                'user-1',
+                'Upgraded to the Pro plan.',
+                documentId: 'billing-history',
+                updateMode: 'append',
+                timestamp: '2026-11-30T11:00:00+00:00',
+                operationId: $operationId,
+            );
+        }
+
+        $this->assertSame(2, DB::table('jobs')->count());
+        $this->work();
+        $this->work();
+        $this->assertSame([$operationId, $operationId], $client->operationIds);
+        $this->assertCount(1, $server->retained());
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+    }
+
     public function test_the_payload_can_be_encrypted(): void
     {
         RetainMemory::dispatch('user-1', 'Plain text in the queue.');

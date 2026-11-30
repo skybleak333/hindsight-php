@@ -24,9 +24,9 @@ use Illuminate\Support\Facades\Log;
  *
  *     RetainMemory::dispatch('user-42', 'Prefers email over phone.', tags: ['user:42']);
  *
- * Retries cannot store a memory twice. The job gets an operation ID when it is dispatched and sends it with
- * every attempt; Hindsight treats an async retain with an operation ID it has seen as the same operation, even
- * when the earlier attempt reached the server and only the answer was lost. The job also sends the time it was
+ * The job sends the same operation ID with every attempt. Hindsight treats an async retain with an operation ID
+ * it has seen as the same operation, even when the earlier attempt reached the server and only the answer was
+ * lost. Separate jobs can share the ID of one application event. The job also sends the time it was
  * dispatched as the memory's timestamp, so a memory that waited in the queue is not dated by the moment a
  * worker got to it.
  *
@@ -99,6 +99,7 @@ final class RetainMemory implements ShouldQueue
      * @param  array<string, string>|null  $metadata
      * @param  string|null  $updateMode  For an existing document: "replace" (the server's default) or "append".
      * @param  float  $timeout  Seconds one attempt waits for Hindsight.
+     * @param  string|null  $operationId  A UUID shared by all dispatches of the same retain. Defaults to a new UUID for this job.
      */
     public function __construct(
         string $bankId,
@@ -110,6 +111,7 @@ final class RetainMemory implements ShouldQueue
         ?string $updateMode = null,
         DateTimeInterface|string|null $timestamp = null,
         float $timeout = self::DEFAULT_TIMEOUT,
+        ?string $operationId = null,
     ) {
         $this->bankId = $bankId;
         $this->content = $content;
@@ -119,7 +121,7 @@ final class RetainMemory implements ShouldQueue
         $this->metadata = $metadata;
         $this->updateMode = $updateMode;
         $this->requestTimeout = $timeout;
-        $this->operationId = Uuid::v4();
+        $this->operationId = $operationId ?? Uuid::v4();
         $this->timestamp = match (true) {
             $timestamp instanceof DateTimeInterface => $timestamp->format(DateTimeInterface::ATOM),
             is_string($timestamp) => $timestamp,
