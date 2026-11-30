@@ -20,6 +20,7 @@ use GuzzleHttp\Psr7\MultipartStream;
 use InvalidArgumentException;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
@@ -607,6 +608,12 @@ class Hindsight
     public function getKnowledgeDocument(string $bankId, string $documentId): array
     {
         return $this->transport->json('GET', Transport::path(self::KNOWLEDGE_BANKS_PATH.'/%s/documents/%s', $bankId, $documentId));
+    }
+
+    /** Download the original stored file. The caller owns the response body stream. */
+    public function downloadKnowledgeDocument(string $bankId, string $documentId): ResponseInterface
+    {
+        return $this->transport->getStream(Transport::path(self::KNOWLEDGE_BANKS_PATH.'/%s/documents/%s/file', $bankId, $documentId));
     }
 
     /** @return array<string, mixed> */

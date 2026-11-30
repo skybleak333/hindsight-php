@@ -89,9 +89,9 @@ final class HindsightFake extends Hindsight
     /**
      * Answer an endpoint the fake does not simulate, e.g. respondTo('GET', '/v1/default/banks/support/stats', [...]).
      * A "*" in the path matches one segment, such as any bank ID. The response is an array, or a closure that
-     * receives the request body.
+     * receives the request body. Return a PSR-7 response from the closure to control the headers and body.
      *
-     * @param  array<array-key, mixed>|Closure(array<string, mixed>): array<array-key, mixed>  $response
+     * @param  array<array-key, mixed>|Closure(array<string, mixed>): (array<array-key, mixed>|\Psr\Http\Message\ResponseInterface)  $response
      */
     public function respondTo(string $method, string $path, array|Closure $response, int $status = 200): self
     {

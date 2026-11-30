@@ -4,8 +4,19 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Unit;
 
+use Fedoseev\Hindsight\Exceptions\NotFoundException;
 use Fedoseev\Hindsight\Exceptions\OperationFailedException;
+use Fedoseev\Hindsight\Hindsight;
 use Fedoseev\Hindsight\TagsMatch;
+use Fedoseev\Hindsight\Testing\HindsightFake;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\NoSeekStream;
+use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
+use GuzzleHttp\RequestOptions;
 use InvalidArgumentException;
 
 final class KnowledgeBanksTest extends ClientTestCase
@@ -14,6 +25,68 @@ final class KnowledgeBanksTest extends ClientTestCase
     protected bool $checkContract = false;
 
     private const PATH = '/v1/default/knowledge-banks';
+
+    public function test_it_preserves_the_unread_original_file_and_response_headers(): void
+    {
+        $contents = "{\n  \"product\": \"Atlas\"\n}\n";
+        $body = new NoSeekStream(Utils::streamFor($contents));
+        $response = new Response(200, [
+            'Content-Type' => 'application/json',
+            'Content-Disposition' => 'attachment; filename="atlas.json"',
+        ], $body);
+        $this->http->respond($response);
+
+        $file = $this->hindsight->downloadKnowledgeDocument('product manuals', 'atlas#manual');
+
+        $this->assertSent('GET', self::PATH.'/product%20manuals/documents/atlas%23manual/file');
+        $request = $this->http->lastRequest();
+        $this->assertSame('Bearer hsk_test', $request->getHeaderLine('Authorization'));
+        $this->assertSame('*/*', $request->getHeaderLine('Accept'));
+        $this->assertSame($response, $file);
+        $this->assertSame('application/json', $file->getHeaderLine('Content-Type'));
+        $this->assertSame('attachment; filename="atlas.json"', $file->getHeaderLine('Content-Disposition'));
+        $this->assertSame(0, $file->getBody()->tell());
+        $this->assertSame($contents, $file->getBody()->getContents());
+    }
+
+    public function test_it_requests_streaming_and_maps_guzzle_download_errors(): void
+    {
+        $history = [];
+        $stack = HandlerStack::create(new MockHandler([
+            new Response(404, ['Content-Type' => 'application/json'], '{"detail":"Original file not found"}'),
+        ]));
+        $stack->push(Middleware::history($history));
+        $client = new Hindsight('http://hindsight.test', httpClient: new GuzzleClient(['handler' => $stack]));
+
+        try {
+            $client->downloadKnowledgeDocument('manuals', 'missing');
+            $this->fail('Expected a NotFoundException.');
+        } catch (NotFoundException $exception) {
+            $this->assertSame(404, $exception->statusCode);
+            $this->assertSame(['detail' => 'Original file not found'], $exception->body);
+        }
+
+        $this->assertTrue($history[0]['options'][RequestOptions::STREAM]);
+        $this->assertFalse($history[0]['options'][RequestOptions::HTTP_ERRORS]);
+        $this->assertFalse($history[0]['options'][RequestOptions::ALLOW_REDIRECTS]);
+    }
+
+    public function test_the_fake_can_return_a_fresh_file_stream_on_each_download(): void
+    {
+        $fake = (new HindsightFake)->respondTo(
+            'GET',
+            self::PATH.'/manuals/documents/atlas/file',
+            static fn (): Response => new Response(200, ['Content-Type' => 'application/pdf'], "%PDF-1.4\n"),
+        );
+
+        $first = $fake->downloadKnowledgeDocument('manuals', 'atlas');
+        $this->assertSame('application/pdf', $first->getHeaderLine('Content-Type'));
+        $this->assertSame("%PDF-1.4\n", $first->getBody()->getContents());
+        $first->getBody()->close();
+
+        $retry = $fake->downloadKnowledgeDocument('manuals', 'atlas');
+        $this->assertSame("%PDF-1.4\n", $retry->getBody()->getContents());
+    }
 
     public function test_it_manages_knowledge_banks_on_a_separate_path(): void
     {

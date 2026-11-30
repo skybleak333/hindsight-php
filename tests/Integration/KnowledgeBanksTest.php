@@ -145,9 +145,10 @@ final class KnowledgeBanksTest extends TestCase
             $this->assertSame(2, $hits[0]['page']);
             $this->assertStringContainsString('fourteen days', $hits[0]['text']);
             $this->assertStringEndsWith('/documents/atlas-manual/file', $hits[0]['document_url']);
-            $original = $this->hindsight->request('GET', $hits[0]['document_url']);
-            $this->assertIsString($original);
-            $this->assertSame(file_get_contents($files[0]['path']), $original);
+            $original = $this->hindsight->downloadKnowledgeDocument($bank, $hits[0]['document_id']);
+            $this->assertSame($hits[0]['document_url'], $this->recorder->lastRequest()->getUri()->getPath());
+            $this->assertSame('application/pdf', $original->getHeaderLine('Content-Type'));
+            $this->assertSame(file_get_contents($files[0]['path']), $original->getBody()->getContents());
 
             $unchanged = $this->hindsight->ingestKnowledgeFiles($bank, $files);
             $this->assertSame(['atlas-manual', 'atlas-warranty'], $unchanged['unchanged_document_ids']);

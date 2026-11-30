@@ -314,7 +314,14 @@ foreach ($found['results'] as $hit) {
 }
 ```
 
-The document URL is a path on your Hindsight server. Fetch it through the client with `request('GET', $hit['document_url'])` when it requires authentication. The PDF page number is one-based. In Laravel tests, you can stub the upload with `Hindsight::fake()->respondTo()`.
+The document URL is a path on your Hindsight server, and the PDF page number is one-based. Use the document ID to download the original file with the client's configured authentication.
+
+```php
+$original = $hindsight->downloadKnowledgeDocument('product-manuals', 'atlas-manual');
+$body = $original->getBody();
+```
+
+The PSR-7 response includes the original bytes and headers such as `Content-Type`. The built-in HTTP client reads the file on demand, so you can copy the stream to disk or forward it to your application response. Close the body when you're done. A custom PSR-18 client controls how it reads the response. To stub a download, pass a closure returning a fresh PSR-7 response to the fake's `respondTo()` method.
 
 ## Webhooks
 

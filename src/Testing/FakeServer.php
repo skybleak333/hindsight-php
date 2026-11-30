@@ -144,7 +144,9 @@ final class FakeServer implements ClientInterface
                 $this->record('stub', null, $body);
                 $response = $stub['response'] instanceof Closure ? ($stub['response'])($body, $request) : $stub['response'];
 
-                return self::json(is_array($response) ? $response : [], $stub['status']);
+                return $response instanceof ResponseInterface
+                    ? $response
+                    : self::json(is_array($response) ? $response : [], $stub['status']);
             }
         }
 

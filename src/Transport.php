@@ -12,17 +12,20 @@ use Fedoseev\Hindsight\Exceptions\ApiException;
 use Fedoseev\Hindsight\Exceptions\ConnectionException;
 use Fedoseev\Hindsight\Exceptions\UnexpectedResponseException;
 use Fedoseev\Hindsight\Responses\Fields;
+use GuzzleHttp\ClientInterface as GuzzleClientInterface;
 use GuzzleHttp\Psr7\MultipartStream;
+use GuzzleHttp\RequestOptions;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use stdClass;
 
 /**
- * Turns method calls into HTTP requests and responses into arrays.
+ * Builds API requests, checks responses and decodes JSON payloads.
  *
  * @internal
  */
@@ -54,11 +57,25 @@ final class Transport
      */
     public function send(string $method, string $path, #[SensitiveParameter] array|object|null $body = null, array $query = []): mixed
     {
+        return self::decode($this->sendRequest($method, $path, $body, $query));
+    }
+
+    public function getStream(string $path): ResponseInterface
+    {
+        return $this->sendRequest('GET', $path, stream: true);
+    }
+
+    /**
+     * @param  array<array-key, mixed>|object|null  $body
+     * @param  array<string, mixed>  $query
+     */
+    private function sendRequest(string $method, string $path, #[SensitiveParameter] array|object|null $body = null, array $query = [], bool $stream = false): ResponseInterface
+    {
         $queryString = self::queryString($query);
 
         $request = $this->requests
             ->createRequest($method, $this->baseUrl.$path.($queryString === '' ? '' : '?'.$queryString))
-            ->withHeader('Accept', 'application/json')
+            ->withHeader('Accept', $stream ? '*/*' : 'application/json')
             ->withHeader('User-Agent', $this->userAgent);
 
         if ($this->apiKey !== null && $this->apiKey !== '') {
@@ -86,22 +103,32 @@ final class Transport
         }
 
         try {
-            $response = $this->http->sendRequest($request);
+            $response = $stream && $this->http instanceof GuzzleClientInterface
+                ? $this->http->send($request, [
+                    RequestOptions::STREAM => true,
+                    RequestOptions::HTTP_ERRORS => false,
+                    RequestOptions::ALLOW_REDIRECTS => false,
+                ])
+                : $this->http->sendRequest($request);
         } catch (ClientExceptionInterface $exception) {
             throw ConnectionException::from($this->baseUrl, $exception);
         }
 
         $this->reportIgnoredParameters($method, $path, $response->getHeaderLine('X-Ignored-Params'));
 
-        $contents = (string) $response->getBody();
-        $decoded = $contents === '' ? null : json_decode($contents, true);
-        $payload = $contents !== '' && json_last_error() !== JSON_ERROR_NONE ? $contents : $decoded;
-
         if ($response->getStatusCode() >= 400) {
-            throw ApiException::fromResponse($response->getStatusCode(), $payload, $response->getReasonPhrase());
+            throw ApiException::fromResponse($response->getStatusCode(), self::decode($response), $response->getReasonPhrase());
         }
 
-        return $payload;
+        return $response;
+    }
+
+    private static function decode(ResponseInterface $response): mixed
+    {
+        $contents = (string) $response->getBody();
+        $decoded = $contents === '' ? null : json_decode($contents, true);
+
+        return $contents !== '' && json_last_error() !== JSON_ERROR_NONE ? $contents : $decoded;
     }
 
     /**
