@@ -244,6 +244,7 @@ jobs:
         run: |
           php examples/knowledge-bank.php
           php examples/knowledge-bank-pdf.php
+          php examples/knowledge-bank-pdf.php --replace
 
       - name: Hindsight log
         if: always()
