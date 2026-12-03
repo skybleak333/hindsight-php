@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Integration;
 
+use Fedoseev\Hindsight\Exceptions\DocumentDownloadException;
 use Fedoseev\Hindsight\Hindsight;
 use Fedoseev\Hindsight\TagsMatch;
 use Fedoseev\Hindsight\Testing\FakeServer;
@@ -130,7 +131,7 @@ final class KnowledgeBanksTest extends TestCase
             $this->assertTrue($this->hindsight->waitForKnowledgeBankOperation($bank, $queued['operation_ids'][0], timeout: 60)->isCompleted());
             $this->assertSame('ready', $this->hindsight->getKnowledgeDocument($bank, 'atlas-warranty')['status']);
 
-            $hits = $this->hindsight->searchKnowledgeBank(
+            $search = fn (): array => $this->hindsight->searchKnowledgeBank(
                 $bank,
                 'How many days do I have to return my Atlas kettle?',
                 tags: ['approved'],
@@ -138,6 +139,7 @@ final class KnowledgeBanksTest extends TestCase
                 documentIds: ['atlas-manual'],
                 options: ['enable_reranking' => false],
             )['results'];
+            $hits = $search();
             $this->assertLastExchange($contract);
             $this->assertNotEmpty($hits);
             $this->assertSame('atlas-manual', $hits[0]['document_id']);
@@ -156,15 +158,41 @@ final class KnowledgeBanksTest extends TestCase
             $destination = tempnam(sys_get_temp_dir(), 'hindsight-original-');
             $this->assertIsString($destination);
             try {
-                $this->hindsight->downloadKnowledgeDocumentToFile($bank, $hits[0]['document_id'], $destination, hash('sha256', $expected));
+                $digest = hash('sha256', $expected);
+                $this->hindsight->downloadKnowledgeDocumentToFile($bank, 'atlas-manual', $destination, $digest);
                 $this->assertSame($expected, file_get_contents($destination));
+
+                $unchanged = $this->hindsight->ingestKnowledgeFiles($bank, $files);
+                $this->assertSame(['atlas-manual', 'atlas-warranty'], $unchanged['unchanged_document_ids']);
+                $this->assertSame([], $unchanged['operation_ids']);
+
+                $replacement = __DIR__.'/../../examples/fixtures/atlas-manual-revised.pdf';
+                $updated = $this->hindsight->ingestKnowledgeFiles($bank, [[
+                    ...$files[0], 'path' => $replacement, 'filename' => 'atlas-manual.pdf',
+                ]]);
+                $this->assertSame(['atlas-manual'], $updated['document_ids']);
+                $this->assertCount(1, $updated['operation_ids']);
+                $this->assertTrue($this->hindsight->waitForKnowledgeBankOperation($bank, $updated['operation_ids'][0])->isCompleted());
+                $revisedHit = $search()[0];
+                $this->assertSame($hits[0]['document_url'], $revisedHit['document_url']);
+                $this->assertSame(2, $revisedHit['page']);
+                $this->assertStringContainsString('eighteen days', $revisedHit['text']);
+
+                try {
+                    $this->hindsight->downloadKnowledgeDocumentToFile($bank, 'atlas-manual', $destination, $digest);
+                    $this->fail('The replaced source matched the stale digest.');
+                } catch (DocumentDownloadException $exception) {
+                    $this->assertStringStartsWith('SHA-256 mismatch', $exception->getMessage());
+                }
+                $this->assertSame($expected, file_get_contents($destination));
+
+                $revised = file_get_contents($replacement);
+                $this->assertIsString($revised);
+                $this->hindsight->downloadKnowledgeDocumentToFile($bank, 'atlas-manual', $destination, hash('sha256', $revised));
+                $this->assertSame($revised, file_get_contents($destination));
             } finally {
                 unlink($destination);
             }
-
-            $unchanged = $this->hindsight->ingestKnowledgeFiles($bank, $files);
-            $this->assertSame(['atlas-manual', 'atlas-warranty'], $unchanged['unchanged_document_ids']);
-            $this->assertSame([], $unchanged['operation_ids']);
         } finally {
             $this->hindsight->deleteKnowledgeBank($bank);
         }

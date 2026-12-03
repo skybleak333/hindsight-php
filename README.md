@@ -296,6 +296,12 @@ Run [the PDF example](examples/knowledge-bank-pdf.php) with Hindsight 1.3 and Co
 php examples/knowledge-bank-pdf.php
 ```
 
+Run the same example with `--replace` to upload a revised PDF under the same document ID. Hindsight then finds the 18-day return rule at the same page 2 URL. Verification with the old SHA-256 rejects the revised bytes and keeps the previously saved copy. Verification with the new SHA-256 replaces it. The example uses a temporary bank and removes it when finished.
+
+```sh
+php examples/knowledge-bank-pdf.php --replace
+```
+
 `ingestKnowledgeFiles()` streams local files to Hindsight, which indexes them in the background. You can give each file a stable `document_id`, tags and an ingestion strategy. Hindsight returns the same operation ID for files queued together. Uploading the same file again with the same ID and settings may return it in `unchanged_document_ids` without scheduling another operation. [File ingest API](https://hindsight.vectorize.io/developer/api/knowledge-banks#ingest-files)
 
 ```php
