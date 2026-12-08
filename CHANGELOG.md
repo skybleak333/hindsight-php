@@ -4,7 +4,7 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.19.0] - 2026-11-30
+## [0.19.0] - 2026-12-08
 
 ### Added
 

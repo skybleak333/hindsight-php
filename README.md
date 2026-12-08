@@ -290,7 +290,7 @@ php examples/knowledge-bank.php
 
 ### Upload a PDF and cite a page
 
-Run [the PDF example](examples/knowledge-bank-pdf.php) with Hindsight 1.3 and Composer dependencies installed. It uploads the bundled two-page manual, finds the 14-day return policy on page 2, and checks the streamed download against the upload with SHA-256. The example prints the citation path and deletes its temporary bank afterward. Set `HINDSIGHT_URL` if your server listens at a different URL.
+Run [the PDF example](examples/knowledge-bank-pdf.php) with SDK 0.19+, Hindsight 1.3 and Composer dependencies installed. It uploads the bundled two-page manual, finds the 14-day return policy on page 2, and checks the streamed download against the upload with SHA-256. The example prints the citation path and deletes its temporary bank afterward. Set `HINDSIGHT_URL` if your server listens at a different URL.
 
 ```sh
 php examples/knowledge-bank-pdf.php
