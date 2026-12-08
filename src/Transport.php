@@ -21,6 +21,7 @@ use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 use SensitiveParameter;
 use stdClass;
 
@@ -57,7 +58,13 @@ final class Transport
      */
     public function send(string $method, string $path, #[SensitiveParameter] array|object|null $body = null, array $query = []): mixed
     {
-        return self::decode($this->sendRequest($method, $path, $body, $query));
+        $response = $this->sendRequest($method, $path, $body, $query);
+
+        try {
+            return self::decode($response);
+        } catch (RuntimeException $exception) {
+            throw new ConnectionException("Could not read the Hindsight response from {$this->baseUrl}: {$exception->getMessage()}", 0, $exception);
+        }
     }
 
     public function getStream(string $path): ResponseInterface
@@ -117,7 +124,14 @@ final class Transport
         $this->reportIgnoredParameters($method, $path, $response->getHeaderLine('X-Ignored-Params'));
 
         if ($response->getStatusCode() >= 400) {
-            throw ApiException::fromResponse($response->getStatusCode(), self::decode($response), $response->getReasonPhrase());
+            try {
+                $payload = self::decode($response);
+            } catch (RuntimeException) {
+                // The known HTTP status still decides whether an error can be retried.
+                $payload = null;
+            }
+
+            throw ApiException::fromResponse($response->getStatusCode(), $payload, $response->getReasonPhrase());
         }
 
         return $response;

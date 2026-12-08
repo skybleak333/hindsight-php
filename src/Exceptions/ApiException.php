@@ -13,7 +13,7 @@ use RuntimeException;
 class ApiException extends RuntimeException implements HindsightException
 {
     /**
-     * @param  mixed  $body  The decoded JSON body, or the raw text when the body is not JSON.
+     * @param  mixed  $body  The decoded JSON body, raw non-JSON text, or null when the body could not be read.
      */
     final public function __construct(string $message, public readonly int $statusCode, public readonly mixed $body)
     {

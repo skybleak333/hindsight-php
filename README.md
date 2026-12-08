@@ -708,7 +708,7 @@ RetainMemory::dispatch("user-{$user->id}", 'Upgraded to the Pro plan.', tags: ['
 
 What the job does:
 
-- **Retries while the Hindsight API is unavailable.** A refused connection, a timeout, `408`, `429` or a `5xx` answer sends the job back to the queue: six attempts, 10 seconds, 1, 5, 15 and 15 minutes apart, so a memory gets through an outage of about half an hour. Attempts before the last go back with a warning in the log; only a failure on the last attempt is reported, so an outage does not send six exceptions per memory to your error tracker.
+- **Retries while the Hindsight API is unavailable.** A refused connection, a timeout, an interrupted response body, `408`, `429` or a `5xx` answer sends the job back to the queue: six attempts, 10 seconds, 1, 5, 15 and 15 minutes apart, so a memory gets through an outage of about half an hour. Attempts before the last go back with a warning in the log; only a failure on the last attempt is reported, so an outage does not send six exceptions per memory to your error tracker.
 - **Reuses the operation ID on every attempt.** Each job gets a fresh UUID by default. Hindsight returns the original operation when an async retain repeats its ID, including after a lost response. [Hindsight retry contract](https://hindsight.vectorize.io/developer/api/retain#safe-retries-with-operation_id)
 - **Keeps the time of the conversation.** The job sends the time it was dispatched as the memory's timestamp, so an exchange that waited in the queue during an outage is not dated by the moment a worker got to it.
 - **Fails at once when a retry cannot help.** A wrong API key (`401`/`403`), a rejected request (other `4xx`) or a malformed `HINDSIGHT_URL` fails the job without retries and reports the exception, so it reaches your error tracker and not only the `failed_jobs` table.
@@ -756,7 +756,7 @@ Every exception implements `Fedoseev\Hindsight\Exceptions\HindsightException`.
 |---|---|
 | `ConfigurationException` | The URL is not an http(s) URL. Thrown when the client is created. |
 | `QueueDispatchException` | A Laravel retain tool could not enqueue a memory. The tool reports it and returns an error. |
-| `ConnectionException` | The server could not be reached or did not answer in time. |
+| `ConnectionException` | The server could not be reached, timed out, or its success response body could not be read. |
 | `AuthenticationException` | 401 or 403: the API key is missing or wrong. |
 | `NotFoundException` | 404: the bank, document or other resource does not exist. |
 | `ValidationException` | 422: the server rejected the request. `errors()` lists the fields. |
@@ -765,7 +765,7 @@ Every exception implements `Fedoseev\Hindsight\Exceptions\HindsightException`.
 | `InvalidWebhookException` | The webhook signature, timestamp or payload failed validation. |
 | `OperationFailedException`, `TimeoutException` | From `waitForOperation()`. |
 
-The message always contains the server's explanation:
+API error messages use the server's explanation when available, otherwise the HTTP reason phrase. If reading an error response fails, `statusCode` and the exception type are preserved, and `body` is `null`:
 
 ```
 Hindsight API error 422: body.items.0.content: Field required

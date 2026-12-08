@@ -11,8 +11,10 @@ use Fedoseev\Hindsight\Exceptions\NotFoundException;
 use Fedoseev\Hindsight\Laravel\Ai\Memory;
 use Fedoseev\Hindsight\Responses\RecallResponse;
 use Fedoseev\Hindsight\Tests\Laravel\Fixtures\SupportAgent;
+use Fedoseev\Hindsight\Tests\Support\FailingResponseBody;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Facades\Exceptions;
 use Laravel\Ai\PendingStep;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -213,6 +215,20 @@ final class MemoryMiddlewareTest extends TestCase
         $this->assertSame(['You are a support agent.'], $this->instructions);
         Exceptions::assertReported(ConnectionException::class);
         Exceptions::assertReportedCount(2);
+    }
+
+    public function test_the_agent_still_answers_when_reading_the_recall_response_fails(): void
+    {
+        Exceptions::fake();
+        SupportAgent::fake(['I can still help.']);
+        $this->http->respond(new Response(200, [], new FailingResponseBody(new RuntimeException('Unable to read from stream'))));
+
+        $response = $this->agent(Memory::bank('b')->withoutRetain())->prompt('Hi');
+
+        $this->assertSame('I can still help.', $response->text);
+        $this->assertSame(['You are a support agent.'], $this->instructions);
+        Exceptions::assertReported(ConnectionException::class);
+        Exceptions::assertReportedCount(1);
     }
 
     public function test_a_new_user_without_a_bank_is_not_an_error(): void

@@ -16,10 +16,12 @@ use Fedoseev\Hindsight\Exceptions\ValidationException;
 use Fedoseev\Hindsight\Hindsight;
 use Fedoseev\Hindsight\Tests\Support\ArrayLogger;
 use Fedoseev\Hindsight\Tests\Support\FakeHttpClient;
+use Fedoseev\Hindsight\Tests\Support\FailingResponseBody;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 final class TransportTest extends ClientTestCase
 {
@@ -271,6 +273,56 @@ final class TransportTest extends ClientTestCase
         } catch (ConnectionException $exception) {
             $this->assertSame('Could not reach Hindsight at http://hindsight.test: cURL error 7: Failed to connect', $exception->getMessage());
             $this->assertInstanceOf(ConnectException::class, $exception->getPrevious());
+        }
+    }
+
+    public function test_a_failure_reading_a_successful_response_is_a_connection_exception(): void
+    {
+        $failure = new RuntimeException('Unable to read from stream');
+        $this->http->respond(new Response(200, [], new FailingResponseBody($failure)));
+
+        try {
+            $this->hindsight->health();
+            $this->fail('Expected a ConnectionException.');
+        } catch (ConnectionException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+            $this->assertStringContainsString('Could not read the Hindsight response from http://hindsight.test', $exception->getMessage());
+        }
+    }
+
+    /** @return iterable<string, array{int, class-string<ApiException>, bool}> */
+    public static function unreadableErrorResponses(): iterable
+    {
+        yield 'authentication' => [401, AuthenticationException::class, false];
+        yield 'forbidden' => [403, AuthenticationException::class, false];
+        yield 'not found' => [404, NotFoundException::class, false];
+        yield 'validation' => [422, ValidationException::class, false];
+        yield 'rate limit' => [429, ApiException::class, false];
+        yield 'server error' => [503, ApiException::class, false];
+        yield 'document download authentication' => [401, AuthenticationException::class, true];
+    }
+
+    /** @param class-string<ApiException> $expectedClass */
+    #[DataProvider('unreadableErrorResponses')]
+    public function test_a_failure_reading_an_error_body_preserves_the_http_status(int $status, string $expectedClass, bool $download): void
+    {
+        $response = new Response($status, [], new FailingResponseBody(new RuntimeException('Unable to read from stream')));
+        $this->http->respond($response);
+
+        try {
+            if ($download) {
+                // Knowledge Bank file endpoints were added after the pinned OpenAPI documents.
+                $this->checkContract = false;
+                $this->hindsight->downloadKnowledgeDocument('b', 'doc');
+            } else {
+                $this->hindsight->health();
+            }
+            $this->fail('Expected an ApiException.');
+        } catch (ApiException $exception) {
+            $this->assertInstanceOf($expectedClass, $exception);
+            $this->assertSame($status, $exception->statusCode);
+            $this->assertNull($exception->body);
+            $this->assertSame('Hindsight API error '.$status.': '.$response->getReasonPhrase(), $exception->getMessage());
         }
     }
 

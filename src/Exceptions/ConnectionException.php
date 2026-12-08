@@ -8,7 +8,7 @@ use Psr\Http\Client\ClientExceptionInterface;
 use RuntimeException;
 
 /**
- * The server could not be reached, or the connection broke before a response arrived.
+ * The server could not be reached, or the connection broke before the response could be read.
  */
 final class ConnectionException extends RuntimeException implements HindsightException
 {

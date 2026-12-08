@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-08
+
+### Fixed
+
+- Wrap failures reading a successful API response in `ConnectionException`, so memory middleware can keep answering and queued retains use the existing retry policy.
+- Preserve the HTTP status and API exception type when an error response body cannot be read, including original-file downloads. An unreadable `401` or `403` still fails a queued retain immediately.
+
 ## [0.19.0] - 2026-12-08
 
 ### Added

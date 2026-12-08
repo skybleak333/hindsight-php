@@ -15,7 +15,9 @@ use Fedoseev\Hindsight\Laravel\Jobs\RetainMemory;
 use Fedoseev\Hindsight\Testing\FakeServer;
 use Fedoseev\Hindsight\Tests\Laravel\Fixtures\SupportAgent;
 use Fedoseev\Hindsight\Tests\Support\ContractCheckingClient;
+use Fedoseev\Hindsight\Tests\Support\FailingResponseBody;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -24,9 +26,11 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 
 /**
  * Queued retains with a real worker (`queue:work`) on the database queue driver.
@@ -70,11 +74,20 @@ final class QueuedRetainTest extends TestCase
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }
 
-    public function test_a_queued_tool_write_retries_after_a_lost_answer_and_stores_the_memory_once(): void
+    /** @return iterable<string, array{bool}> */
+    public static function lostAnswers(): iterable
     {
-        // The server stores the memory, then the connection drops before the answer arrives.
+        yield 'before receiving the response' => [false];
+        yield 'while reading the response body' => [true];
+    }
+
+    #[DataProvider('lostAnswers')]
+    public function test_a_queued_tool_write_retries_after_a_lost_answer_and_stores_the_memory_once(bool $whileReading): void
+    {
+        $this->freezeTime();
+        // The server stores the memory, then the connection drops before the answer is read.
         $server = new FakeServer;
-        $client = new AnswerLosingClient(new ContractCheckingClient($server), losses: 1);
+        $client = new AnswerLosingClient(new ContractCheckingClient($server), losses: 1, whileReading: $whileReading);
         $this->app->instance(Hindsight::class, new Hindsight('http://hindsight.test', httpClient: $client));
         Exceptions::fake();
 
@@ -108,6 +121,19 @@ final class QueuedRetainTest extends TestCase
         $this->assertSame(1, DB::table('failed_jobs')->count());
         Exceptions::assertReported(AuthenticationException::class);
         $fake->assertNothingRetained();
+    }
+
+    public function test_an_unreadable_authentication_error_still_fails_the_job_at_once(): void
+    {
+        $this->fakeHindsight()->respond(new Response(401, [], new FailingResponseBody(new RuntimeException('Unable to read from stream'))));
+        Exceptions::fake();
+
+        RetainMemory::dispatch('user-1', 'Prefers email over phone.');
+        $this->work();
+
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(1, DB::table('failed_jobs')->count());
+        Exceptions::assertReported(AuthenticationException::class);
     }
 
     public function test_the_default_retry_policy_spans_about_half_an_hour(): void
@@ -385,7 +411,7 @@ final class AnswerLosingClient implements ClientInterface
     /** @var list<string|null> The operation_id each retain request carried. */
     public array $operationIds = [];
 
-    public function __construct(private readonly ClientInterface $client, private int $losses) {}
+    public function __construct(private readonly ClientInterface $client, private int $losses, private readonly bool $whileReading = false) {}
 
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
@@ -396,6 +422,10 @@ final class AnswerLosingClient implements ClientInterface
 
         if ($this->losses > 0) {
             $this->losses--;
+
+            if ($this->whileReading) {
+                return $response->withBody(new FailingResponseBody(new RuntimeException('Unable to read from stream')));
+            }
 
             throw new ConnectException('Connection reset by peer', $request);
         }
