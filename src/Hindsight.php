@@ -515,35 +515,48 @@ class Hindsight
         }
 
         $parts = [];
-        $options = [];
-        $hasOptions = false;
-        foreach ($files as $index => $file) {
-            $path = $file['path'];
-            $filename = $file['filename'] ?? basename($path);
-            if ($filename === '' || strpbrk($filename, "\"\\/\r\n\0") !== false) {
-                throw new InvalidArgumentException("Knowledge file {$index} needs a filename without path separators, quotes or line breaks.");
+        $body = null;
+        try {
+            $options = [];
+            $hasOptions = false;
+            foreach ($files as $index => $file) {
+                $path = $file['path'];
+                $filename = $file['filename'] ?? basename($path);
+                if ($filename === '' || strpbrk($filename, "\"\\/\r\n\0") !== false) {
+                    throw new InvalidArgumentException("Knowledge file {$index} needs a filename without path separators, quotes or line breaks.");
+                }
+
+                $stream = is_file($path) ? @fopen($path, 'rb') : false;
+                if ($stream === false) {
+                    throw new InvalidArgumentException("Knowledge file {$index} must be a readable local file.");
+                }
+                $parts[] = ['name' => 'files', 'filename' => $filename, 'contents' => $stream];
+
+                $option = self::withoutNulls([
+                    'document_id' => $file['document_id'] ?? null,
+                    'tags' => $file['tags'] ?? null,
+                    'strategy' => $file['strategy'] ?? null,
+                ]);
+                $hasOptions = $hasOptions || $option !== [];
+                $options[] = (object) $option;
             }
 
-            $stream = is_file($path) ? @fopen($path, 'rb') : false;
-            if ($stream === false) {
-                throw new InvalidArgumentException("Knowledge file {$index} must be a readable local file.");
+            if ($hasOptions) {
+                $parts[] = ['name' => 'request', 'contents' => json_encode(['files' => $options], JSON_THROW_ON_ERROR)];
             }
-            $parts[] = ['name' => 'files', 'filename' => $filename, 'contents' => $stream];
 
-            $option = self::withoutNulls([
-                'document_id' => $file['document_id'] ?? null,
-                'tags' => $file['tags'] ?? null,
-                'strategy' => $file['strategy'] ?? null,
-            ]);
-            $hasOptions = $hasOptions || $option !== [];
-            $options[] = (object) $option;
+            $body = new MultipartStream($parts);
+
+            return $this->transport->json('POST', Transport::path(self::KNOWLEDGE_BANKS_PATH.'/%s/files/ingest', $bankId), $body);
+        } finally {
+            $body?->close();
+            // Preparation can fail before the multipart stream takes ownership of every file.
+            foreach ($parts as $part) {
+                if (is_resource($part['contents'])) {
+                    fclose($part['contents']);
+                }
+            }
         }
-
-        if ($hasOptions) {
-            $parts[] = ['name' => 'request', 'contents' => json_encode(['files' => $options], JSON_THROW_ON_ERROR)];
-        }
-
-        return $this->transport->json('POST', Transport::path(self::KNOWLEDGE_BANKS_PATH.'/%s/files/ingest', $bankId), new MultipartStream($parts));
     }
 
     /**

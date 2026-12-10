@@ -4,6 +4,12 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-10
+
+### Fixed
+
+- Close the multipart body and every locally opened file after a Knowledge Bank upload, including failed requests and response decoding. HTTP request history and retained exceptions no longer keep upload files open and exhaust a worker's file descriptors. Custom HTTP clients should capture multipart bytes during `sendRequest()` if they need a body snapshot.
+
 ## [0.19.1] - 2026-12-08
 
 ### Fixed
@@ -182,6 +188,9 @@ First release. Tested against Hindsight 1.1.0, Laravel 12 and 13, and Laravel AI
 - `withTimeout()` for a copy of the client with a shorter timeout. The middleware and tools use short timeouts by default, so a hung server does not hold up an agent for two minutes.
 - `ConfigurationException` for a malformed URL, thrown when the client is created.
 
+[Unreleased]: https://github.com/skybleak333/hindsight-php/compare/v0.19.2...HEAD
+[0.19.2]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.2
+[0.19.1]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.1
 [0.19.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.0
 [0.18.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.18.0
 [0.17.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.17.0

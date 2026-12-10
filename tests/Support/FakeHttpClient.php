@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Support;
 
+use GuzzleHttp\Psr7\MultipartStream;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -48,6 +50,10 @@ final class FakeHttpClient implements ClientInterface
 
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
+        // Uploads own their files only until sendRequest returns; record bytes while they are open.
+        if ($request->getBody() instanceof MultipartStream) {
+            $request = $request->withBody(Utils::streamFor((string) $request->getBody()));
+        }
         $this->requests[] = $request;
 
         $next = array_shift($this->queue) ?? throw new RuntimeException(

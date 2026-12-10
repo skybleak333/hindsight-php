@@ -304,6 +304,8 @@ php examples/knowledge-bank-pdf.php --replace
 
 `ingestKnowledgeFiles()` streams local files to Hindsight, which indexes them in the background. You can give each file a stable `document_id`, tags and an ingestion strategy. Hindsight returns the same operation ID for files queued together. Uploading the same file again with the same ID and settings may return it in `unchanged_document_ids` without scheduling another operation. [File ingest API](https://hindsight.vectorize.io/developer/api/knowledge-banks#ingest-files)
 
+The client closes the multipart body and the local files it opened when the call returns or throws. If a custom HTTP client records upload bodies, capture their bytes during `sendRequest()`; retained request bodies are closed afterward. Retrying `ingestKnowledgeFiles()` opens fresh streams from the supplied paths.
+
 ```php
 $upload = $hindsight->ingestKnowledgeFiles('product-manuals', [[
     'path' => '/srv/policies/atlas-manual.pdf',
