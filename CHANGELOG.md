@@ -4,6 +4,8 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-12
+
 ### Added
 
 - Read many memories by ID with `getMemories()` (Hindsight 1.3.2+). It sends 100 IDs per request and says which memories are gone, so an application can check stored facts before it quotes them. `Hindsight::fake()` supports it.
