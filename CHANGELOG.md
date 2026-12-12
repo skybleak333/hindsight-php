@@ -4,6 +4,8 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-12
+
 ### Added
 
 - Store memories through Symfony Messenger. Dispatch `RetainMemory`, or pass the bus to `HindsightMemory` or the `Retain` tool. `HindsightBundle` registers the handler. Every delivery of a message is one operation in Hindsight, temporary failures follow the transport's retry strategy, and others go to the failure transport at once.
@@ -211,7 +213,8 @@ First release. Tested against Hindsight 1.1.0, Laravel 12 and 13, and Laravel AI
 - `withTimeout()` for a copy of the client with a shorter timeout. The middleware and tools use short timeouts by default, so a hung server does not hold up an agent for two minutes.
 - `ConfigurationException` for a malformed URL, thrown when the client is created.
 
-[Unreleased]: https://github.com/skybleak333/hindsight-php/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/skybleak333/hindsight-php/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.22.0
 [0.21.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.21.0
 [0.20.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.20.0
 [0.19.2]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.2
