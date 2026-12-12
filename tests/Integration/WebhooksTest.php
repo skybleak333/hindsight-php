@@ -4,12 +4,22 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Integration;
 
+use Fedoseev\Hindsight\Laravel\Events\WebhookReceived;
+use Fedoseev\Hindsight\Laravel\HindsightServiceProvider;
+use Fedoseev\Hindsight\Laravel\Http\ReceiveWebhook;
 use Fedoseev\Hindsight\WebhookEvent;
-use PHPUnit\Framework\TestCase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
+use Orchestra\Testbench\TestCase;
 
 final class WebhooksTest extends TestCase
 {
     use UsesRealHindsight;
+
+    protected function getPackageProviders($app): array
+    {
+        return [HindsightServiceProvider::class];
+    }
 
     public function test_a_retain_delivery_is_signed_and_retried_with_the_same_event_id(): void
     {
@@ -63,6 +73,7 @@ final class WebhooksTest extends TestCase
                 $events[] = $event;
             }
             $this->assertEquals($events[0], $events[1]);
+            $this->assertLaravelHandlesTheEventOnce($deliveries, $secret, $events[0]);
 
             $this->assertTrue($this->hindsight->deleteWebhook($bank, $id)['success']);
             $this->assertSame([], $this->hindsight->listWebhooks($bank)['items']);
@@ -74,6 +85,27 @@ final class WebhooksTest extends TestCase
             unlink($capture);
             $this->deleteBanks();
         }
+    }
+
+    /**
+     * The bytes and headers the server sent, replayed against the package's Laravel controller.
+     *
+     * @param  list<array{body: string, signature: string}>  $deliveries
+     */
+    private function assertLaravelHandlesTheEventOnce(array $deliveries, string $secret, WebhookEvent $expected): void
+    {
+        config(['hindsight.webhooks.secret' => $secret, 'cache.default' => 'array']);
+        Route::post('webhooks/hindsight', ReceiveWebhook::class);
+        Event::fake([WebhookReceived::class]);
+
+        foreach ($deliveries as $delivery) {
+            $this->call('POST', 'webhooks/hindsight', content: (string) base64_decode($delivery['body'], true), server: [
+                'HTTP_X_HINDSIGHT_SIGNATURE_V2' => $delivery['signature'],
+            ])->assertNoContent();
+        }
+
+        Event::assertDispatchedTimes(WebhookReceived::class, 1);
+        Event::assertDispatched(WebhookReceived::class, static fn (WebhookReceived $event): bool => $event->webhook == $expected);
     }
 
     /** @return array{resource, string} */

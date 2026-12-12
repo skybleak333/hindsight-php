@@ -89,6 +89,13 @@ protected function boot(): void
 - When Hindsight fails, the client gets an error result. The message is generic unless `app.debug` is on.
 - On Hindsight 1.2.1 or later, `SearchPages` and `ReadPage` let the client find and read the bank's pages (markdown summaries the server keeps up to date).
 
+## React when a document is stored
+
+Route `Fedoseev\Hindsight\Laravel\Http\ReceiveWebhook` in `routes/api.php`, set `HINDSIGHT_WEBHOOK_SECRET` and listen to `Fedoseev\Hindsight\Laravel\Events\WebhookReceived`. The controller checks the signature and handles repeated deliveries; do not verify or deduplicate again in the listener.
+
+- Identify the document by `$event->webhook->data['document_id']`, not by `$event->webhook->operationId`.
+- Queue the listener. A listener that throws makes Hindsight deliver the event again, and every listener runs again.
+
 ## Test it without a server
 
 ```php

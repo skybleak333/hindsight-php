@@ -396,7 +396,51 @@ $event = WebhookEvent::verify($rawBody, $signatureV2, $secret);
 
 Use the verified `$event->eventId` as the unique key in your handler. Hindsight retries deliveries with the same event ID and a fresh signature. [Delivery and retry behavior](https://hindsight.vectorize.io/developer/api/webhooks#delivery-and-retries)
 
-To identify the retained document, supply `documentId` when calling `retain()` and use the signed `$event->bankId` and `$event->data['document_id']` in your handler. The SDK exposes `$event->operationId` as sent by Hindsight. Our integration checks on Hindsight 1.1.0, 1.2.0, 1.2.1 and 1.2.3 observed different operation IDs in the webhook and the async retain response. Use the ID from the retain response to query `getOperation()`. [Integration run](https://github.com/skybleak333/hindsight-php/actions/runs/45195820787)
+To identify the retained document, supply `documentId` when calling `retain()` and use the signed `$event->bankId` and `$event->data['document_id']` in your handler. Do not match `$event->operationId` with the ID an async retain returned: up to Hindsight 1.3.2 the webhook carries the ID of an internal sub-operation ([#7447](https://github.com/hindsightai/hindsight/issues/7447)).
+
+### Receive webhooks in Laravel
+
+Set `HINDSIGHT_WEBHOOK_SECRET` to the secret you created the webhook with and route the receiver. Put it in `routes/api.php`, or exclude it from CSRF protection.
+
+```php
+use Fedoseev\Hindsight\Laravel\Http\ReceiveWebhook;
+
+Route::post('webhooks/hindsight', ReceiveWebhook::class);
+```
+
+It checks the signature and dispatches an application event. Listen to it like to any other:
+
+```php
+use Fedoseev\Hindsight\Laravel\Events\WebhookReceived;
+
+final class MarkNoteAsIndexed implements ShouldQueue
+{
+    public function handle(WebhookReceived $event): void
+    {
+        if ($event->webhook->type === 'retain.completed') {
+            Note::where('document_id', $event->webhook->data['document_id'])->update(['indexed_at' => now()]);
+        }
+    }
+}
+```
+
+| Delivery | Answer |
+|---|---|
+| First one | Listeners run, then `204`. |
+| The same event again | `204`. Listeners do not run. |
+| A listener threw | `500`. Hindsight delivers the event again, and all listeners run again. |
+| Another delivery of the event is still being handled | `409`. Hindsight tries again later, so nothing is lost if that process dies. |
+| Wrong or expired signature | `401`. |
+
+Handled events are remembered for a day in your cache, longer than Hindsight keeps retrying. The cache has to be shared by all servers that receive webhooks; `HINDSIGHT_WEBHOOK_CACHE` selects another store. While you replace a secret, or when banks have their own, set `hindsight.webhooks.secret` to a list.
+
+To test your listener through the route, sign a body yourself:
+
+```php
+$this->call('POST', 'webhooks/hindsight', content: $body, server: [
+    'HTTP_X_HINDSIGHT_SIGNATURE_V2' => WebhookEvent::sign($body, config('hindsight.webhooks.secret')),
+])->assertNoContent();
+```
 
 ## Laravel
 
@@ -874,6 +918,7 @@ To check a single HTTP call yourself, bind any PSR-18 client as `hindsight.http`
 - **OpenAPI checks validate requests and responses** against the pinned [1.1.0](tests/Fixtures/openapi-1.1.0.json), [1.2.1](tests/Fixtures/openapi-1.2.1.json) and [1.3.2](tests/Fixtures/openapi-1.3.2.json) documents, each call against the oldest one that has it. For knowledge banks, unit tests check the outgoing request and the integration test validates it against the running 1.3 server's OpenAPI document. The schema checks reject misspelled fields the server would otherwise ignore.
 - **CI starts real Hindsight 1.1.0, 1.2.0, 1.2.1, 1.2.3, 1.3.0 and 1.3.2 servers** (`hindsight-api-slim` with local ONNX embeddings and no LLM) and runs the integration suite against them, including a Laravel AI agent and a Symfony AI agent that each remember a fact from one conversation in the next. The 1.3 jobs also run the Markdown and PDF examples end to end.
 - **The fake is checked against the same OpenAPI document and against real servers.** A unit test validates the request and response for each endpoint the fake simulates. The integration suite compares tag filters, document replacement, missing banks, pagination, reading memories by ID, bank deletion, rejected retains and accepted timestamps with the real servers.
+- **Webhook deliveries of the real servers are replayed against the Laravel receiver.** The test receiver refuses the first delivery, the server signs and sends the event again, and both together dispatch one application event.
 - **Queued retains run through Laravel's `queue:work --once` command** on the database queue driver, inside the test process with time travel: a job released while Hindsight answers `503` is stored once it is back, a retry after a lost answer sends the same operation ID, only the last failed attempt is reported, and a `401` fails the job without retries. Against a real server, a job run twice is one operation and one memory, while the same async retain sent twice without an operation ID stores two copies.
 - PHPStan at level 9. The client reads response fields without trusting their types, so an unexpected value from the server becomes `null` instead of a `TypeError`.
 

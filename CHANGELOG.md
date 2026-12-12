@@ -4,6 +4,11 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Receive webhooks in Laravel with the `ReceiveWebhook` controller. It checks the signature and dispatches `WebhookReceived` once per event. Repeated deliveries are acknowledged, an event whose listener failed is handled by the next delivery, and several secrets can be valid at a time.
+- `WebhookEvent::sign()` builds the signature header, to test your own receiver.
+
 ## [0.20.0] - 2026-12-12
 
 ### Added

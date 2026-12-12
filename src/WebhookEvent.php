@@ -46,8 +46,7 @@ final readonly class WebhookEvent
             throw new InvalidWebhookException('Hindsight webhook signature timestamp is outside the allowed window.');
         }
 
-        $expected = hash_hmac('sha256', $parts[1].'.'.$body, $secret);
-        if (! hash_equals($expected, $parts[2])) {
+        if (! hash_equals(self::mac($body, $signedAt, $secret), $parts[2])) {
             throw new InvalidWebhookException('Hindsight webhook signature does not match the request body.');
         }
 
@@ -72,5 +71,20 @@ final readonly class WebhookEvent
         }
 
         return new self($fields['event_id'], $fields['event'], $fields['bank_id'], $fields['operation_id'], $fields['status'], $fields['timestamp'], $payload['data']);
+    }
+
+    /**
+     * The X-Hindsight-Signature-V2 header Hindsight would send with this body, for testing your own receiver.
+     */
+    public static function sign(#[SensitiveParameter] string $body, #[SensitiveParameter] string $secret, ?int $now = null): string
+    {
+        $now ??= time();
+
+        return "t={$now},v1=".self::mac($body, $now, $secret);
+    }
+
+    private static function mac(#[SensitiveParameter] string $body, int $signedAt, #[SensitiveParameter] string $secret): string
+    {
+        return hash_hmac('sha256', $signedAt.'.'.$body, $secret);
     }
 }

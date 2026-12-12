@@ -62,4 +62,21 @@ return [
         'encrypt' => (bool) env('HINDSIGHT_QUEUE_ENCRYPT', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Webhooks
+    |--------------------------------------------------------------------------
+    |
+    | Used by the ReceiveWebhook controller. The secret is the one you passed to
+    | createWebhook(); list several while you rotate it or when banks use their
+    | own. Handled events are remembered for a day in this cache store, which
+    | has to be shared by all your servers. Leave it empty for the default.
+    |
+    */
+
+    'webhooks' => [
+        'secret' => env('HINDSIGHT_WEBHOOK_SECRET'),
+        'cache' => env('HINDSIGHT_WEBHOOK_CACHE'),
+    ],
+
 ];
