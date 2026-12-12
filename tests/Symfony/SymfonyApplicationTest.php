@@ -79,7 +79,7 @@ final class SymfonyApplicationTest extends TestCase
         $this->consume(1);
 
         $this->assertCount(1, $this->failed()->getSent());
-        $this->assertSame(0, $this->transport('memory')->getMessageCount());
+        $this->assertSame([], [...$this->transport('memory')->get()]);
     }
 
     public function test_a_signed_webhook_reaches_the_consumer(): void
@@ -100,7 +100,7 @@ final class SymfonyApplicationTest extends TestCase
     {
         $this->assertSame(406, $this->deliver(WebhookEvent::sign(self::BODY, 'another-secret'))->getStatusCode());
         $this->assertSame(406, $this->deliver('')->getStatusCode());
-        $this->assertSame(0, $this->transport('memory')->getMessageCount());
+        $this->assertSame([], [...$this->transport('memory')->get()]);
     }
 
     private function deliver(string $signature): Response

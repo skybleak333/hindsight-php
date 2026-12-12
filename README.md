@@ -752,7 +752,7 @@ use Fedoseev\Hindsight\Symfony\Messenger\RetainMemory;
 $bus->dispatch(new RetainMemory("user-{$user->getId()}", 'Upgraded to the Pro plan.', tags: ['billing']));
 ```
 
-`HindsightBundle` registers the handler. Route the message to a transport whose retries outlast an outage. These take about 35 minutes; Messenger's defaults give up after 7 seconds:
+`HindsightBundle` registers the handler. Route the message to a transport whose retries outlast an outage. These span about 37 minutes; Messenger's defaults give up after 7 seconds:
 
 ```yaml
 # config/packages/messenger.yaml

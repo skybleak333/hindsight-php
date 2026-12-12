@@ -118,7 +118,7 @@ jobs:
           composer remove --dev laravel/ai laravel/mcp orchestra/testbench --no-update --no-interaction
           if [ "${{ matrix.agent }}" = "1.0 beta" ]; then composer require --dev "symfony/ai-agent:^1.0@beta" "symfony/ai-platform:^1.0@beta" --no-update --no-interaction; fi
           if [ "${{ matrix.symfony }}" != "latest" ]; then
-            for package in config dependency-injection framework-bundle http-kernel messenger property-access remote-event serializer webhook; do
+            for package in config console dependency-injection filesystem framework-bundle http-kernel messenger property-access remote-event routing serializer webhook; do
               composer require --dev "symfony/${package}:${{ matrix.symfony }}.*" --no-update --no-interaction
             done
           fi
