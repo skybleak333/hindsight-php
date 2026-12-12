@@ -246,6 +246,25 @@ final class HindsightFakeTest extends TestCase
         $this->assertSame(['items' => [], 'total' => 5, 'limit' => 0, 'offset' => 0], $emptyPage);
     }
 
+    public function test_memories_are_read_by_id(): void
+    {
+        $fake = new HindsightFake(['b' => ['Alice is on the Pro plan']]);
+        $fake->retain('b', 'Prefers email.', documentId: 'chat', tags: ['user:1']);
+        [$plan, $email] = $fake->recall('b', 'anything')->results;
+
+        $memories = $fake->getMemories('b', [$email->id, 'gone']);
+
+        $this->assertSame([$email->id], array_keys($memories['items']));
+        $this->assertSame(['Prefers email.', ['user:1'], 'valid'], array_map(fn (string $field) => $memories['items'][$email->id][$field], ['text', 'tags', 'state']));
+        $this->assertSame(['gone'], $memories['missing']);
+
+        // A document that was replaced takes its memories with it.
+        $fake->retain('b', 'Prefers phone calls.', documentId: 'chat');
+        $this->assertSame([$email->id], $fake->getMemories('b', [$plan->id, $email->id])['missing']);
+
+        $this->assertThrows(NotFoundException::class, fn () => $fake->getMemories('nobody', ['gone']));
+    }
+
     public function test_deleting_one_bank_drops_its_memories_and_operations(): void
     {
         $fake = new HindsightFake(['other' => ['Keep this memory']]);
@@ -355,6 +374,8 @@ final class HindsightFakeTest extends TestCase
         $client->getOperation('b', (string) $async->operationId);
         $client->getOperation('b', '0b6e2c6e-0000-4000-8000-000000000000');
         $client->listMemories('b', tags: ['user:1'], limit: 2);
+        $client->getMemories('b', [$recall->results[0]->id, 'gone']);
+        $client->getMemories('b', ['gone']);
         $client->deleteBank('b');
 
         $this->assertSame(['Prefers email.', 'In blocks.', 'Async.', 'One.', 'Two.'], $recall->texts());

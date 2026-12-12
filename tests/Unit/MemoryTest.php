@@ -261,6 +261,58 @@ final class MemoryTest extends ClientTestCase
         $this->assertSent('GET', '/v1/default/banks/b1/memories/list?type=world&q=Alice&tags=user%3A42&tags=vip&limit=20&offset=40');
     }
 
+    public function test_get_memories_reads_several_ids_at_once(): void
+    {
+        $this->respond('POST', '/v1/default/banks/b1/memories/get', [
+            'items' => ['f1' => ['id' => 'f1', 'text' => 'Alice works at Google', 'state' => 'valid']],
+            'missing' => ['f2'],
+        ]);
+
+        $memories = $this->hindsight->getMemories('b1', [3 => 'f1', 7 => 'f2', 9 => 'f1']);
+
+        $this->assertSent('POST', '/v1/default/banks/b1/memories/get');
+        $this->assertSame(['ids' => ['f1', 'f2']], $this->http->lastJson());
+        $this->assertSame('Alice works at Google', $memories['items']['f1']['text']);
+        $this->assertSame(['f2'], $memories['missing']);
+    }
+
+    public function test_get_memories_asks_for_at_most_100_ids_per_request(): void
+    {
+        $ids = array_map(static fn (int $number): string => "f{$number}", range(1, 205));
+
+        foreach (array_chunk($ids, 100) as $chunk) {
+            $this->respond('POST', '/v1/default/banks/b1/memories/get', [
+                'items' => [$chunk[0] => ['id' => $chunk[0], 'text' => 'Kept']],
+                'missing' => array_slice($chunk, 1),
+            ]);
+        }
+
+        $memories = $this->hindsight->getMemories('b1', $ids);
+
+        $this->assertCount(3, $this->http->requests);
+        $this->assertSame(['f1', 'f101', 'f201'], array_keys($memories['items']));
+        $this->assertSame(array_values(array_diff($ids, ['f1', 'f101', 'f201'])), $memories['missing']);
+    }
+
+    public function test_get_memories_without_ids_sends_nothing(): void
+    {
+        $this->assertSame(['items' => [], 'missing' => []], $this->hindsight->getMemories('b1', []));
+        $this->assertSame([], $this->http->requests);
+    }
+
+    public function test_an_observation_says_how_many_facts_back_it(): void
+    {
+        $this->http->json(['results' => [
+            ['id' => 'o1', 'text' => 'Alice prefers email', 'type' => 'observation', 'proof_count' => 4],
+            ['id' => 'f1', 'text' => 'Alice works at Google', 'type' => 'world'],
+        ]]);
+
+        $results = $this->hindsight->recall('b1', 'Alice')->results;
+
+        $this->assertSame(4, $results[0]->proofCount);
+        $this->assertNull($results[1]->proofCount);
+    }
+
     public function test_get_and_clear_memories(): void
     {
         $this->http->json(['id' => 'f1', 'text' => 'Alice works at Google']);

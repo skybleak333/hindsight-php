@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Unit;
 
+use Fedoseev\Hindsight\TagsMatch;
+
 final class DirectivesAndMentalModelsTest extends ClientTestCase
 {
     private const DIRECTIVE = ['id' => 'd1', 'bank_id' => 'support', 'name' => 'Tone', 'content' => 'Answer politely.'];
@@ -31,6 +33,19 @@ final class DirectivesAndMentalModelsTest extends ClientTestCase
         $this->http->json(['success' => true]);
         $this->hindsight->deleteDirective('support', 'd1');
         $this->assertSent('DELETE', '/v1/default/banks/support/directives/d1');
+    }
+
+    public function test_search_mental_models(): void
+    {
+        $this->respond('GET', '/v1/default/banks/support/mental-models/search', [
+            'results' => [['id' => 'mm1', 'name' => 'Customer profile', 'snippet' => 'Prefers email.', 'score' => 0.98]],
+            'total' => 1,
+        ]);
+
+        $found = $this->hindsight->searchMentalModels('support', 'how to reach her', limit: 5, tags: ['user:42'], tagsMatch: TagsMatch::AnyStrict);
+
+        $this->assertSame('mm1', $found['results'][0]['id']);
+        $this->assertSent('GET', '/v1/default/banks/support/mental-models/search?q=how%20to%20reach%20her&limit=5&tags=user%3A42&tags_match=any_strict');
     }
 
     public function test_mental_models(): void

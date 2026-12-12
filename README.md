@@ -188,13 +188,13 @@ $answer->structuredOutput; // ['city' => 'Rotterdam']
 
 | Area | Methods |
 |---|---|
-| Banks | `listBanks`, `createBank`, `updateBank`, `getBankStats`, `deleteBank`, `getBankConfig`, `updateBankConfig`, `resetBankConfig` |
+| Banks | `listBanks`, `createBank`, `updateBank`, `getBankStats`, `getBankStatsSummary` (1.3.1+), `deleteBank`, `getBankConfig`, `updateBankConfig`, `resetBankConfig` |
 | Bank aliases | `listBankAliases`, `addBankAlias`, `setPrimaryBankAlias`, `removeBankAlias` |
-| Memories | `listMemories`, `getMemory`, `clearMemories` |
-| Documents | `listDocuments`, `getDocument`, `deleteDocument` |
+| Memories | `listMemories`, `getMemory`, `getMemories` (1.3.2+), `clearMemories` |
+| Documents | `listDocuments`, `eachDocument`, `getDocument`, `deleteDocument` |
 | Knowledge banks (Hindsight 1.3+) | `createKnowledgeBank`, `listKnowledgeBanks`, `getKnowledgeBank`, `deleteKnowledgeBank`, `ingestKnowledgeTexts`, `searchKnowledgeBank`, `listKnowledgeDocuments`, `getKnowledgeDocument`, `deleteKnowledgeDocument`, `getKnowledgeBankOperation`, `waitForKnowledgeBankOperation` |
 | Directives | `createDirective`, `listDirectives`, `getDirective`, `updateDirective`, `deleteDirective` |
-| Mental models | `createMentalModel`, `listMentalModels`, `getMentalModel`, `updateMentalModel`, `deleteMentalModel`, `refreshMentalModel` |
+| Mental models | `createMentalModel`, `listMentalModels`, `searchMentalModels` (1.3.2+), `getMentalModel`, `updateMentalModel`, `deleteMentalModel`, `refreshMentalModel` |
 | Pages (Hindsight 1.2.1+) | `getPageTree`, `createPage`, `createPageFolder`, `getPage`, `searchPages`, `exportPages`, `updatePageNode`, `deletePageNode` |
 | Operations | `getOperation`, `listOperations`, `cancelOperation`, `retryOperation`, `waitForOperation` |
 | Webhooks | `createWebhook`, `listWebhooks`, `updateWebhook`, `deleteWebhook`, `listWebhookDeliveries` |
@@ -213,6 +213,27 @@ An alias is another id that reaches the same bank, so a bank can be renamed whil
 $hindsight->addBankAlias('support', 'helpdesk');            // requests to "helpdesk" now reach "support"
 $hindsight->retryOperation('support', $failed->id);
 ```
+
+Memories your application keeps for later, in a cache or a queued job, can be deleted or invalidated in the meantime. Read them again before quoting them. Hindsight 1.3.2 does it in one request per 100 IDs:
+
+```php
+$known = $hindsight->getMemories('support', $ticket->memory_ids);
+
+$facts = array_filter($known['items'], fn (array $memory) => $memory['state'] === 'valid');
+$ticket->forgetMemories($known['missing']); // deleted since, or not readable with this key
+```
+
+`eachDocument()` walks all documents of a bank and fetches a page only when the loop gets there:
+
+```php
+foreach ($hindsight->eachDocument('support', tags: ['import:2025']) as $document) {
+    if (! $catalogue->has($document['id'])) {
+        $hindsight->deleteDocument('support', $document['id']);
+    }
+}
+```
+
+From Hindsight 1.3.2 it follows the server's cursor, so deleting on the way skips nothing. On older servers it counts an offset: collect the IDs first if the loop deletes or retains documents.
 
 Pages, new in Hindsight 1.2.1, put mental models into a tree of folders. The server writes a page in the background from its question with its LLM and keeps it up to date; you can read it as markdown, search all pages, or export them as markdown files:
 
@@ -806,6 +827,7 @@ The middleware, the tools and the `RetainMemory` job get the client from the con
 | `remember($bank, ...$memories)` | Seed more memories. A memory is its text, or an array such as `['text' => '…', 'tags' => ['user:1'], 'type' => 'experience']`. |
 | `reflectUsing($answer)` | What reflect answers: a string, or a closure that gets the query and the bank. |
 | `listMemories($bank, ...)` | Browse stored facts, newest inserted first. Supports limit, offset, type, substring search over text and context, document ID, and tag matching. |
+| `getMemories($bank, $ids)` | Read stored facts by ID. Deleted ones, and those of a replaced document, are listed as missing. Every other one is `valid`: to test an invalidated memory, stub the answer with `respondTo()`. |
 | `deleteBank($bank)` | Drop that bank's facts, documents and operations. Repeating the call reports zero deleted items. |
 | `unavailable($times, $status)`, `available()` | Make requests fail as if Hindsight were down: a refused connection, or `$status` such as `503`. Without `$times`, until `available()`. |
 | `respondTo($method, $path, $response)` | Answer an endpoint the fake does not simulate. `*` matches one path segment. |
@@ -849,9 +871,9 @@ To check a single HTTP call yourself, bind any PSR-18 client as `hindsight.http`
 
 ## How this package is tested
 
-- **OpenAPI checks validate requests and responses** against the pinned [1.1.0](tests/Fixtures/openapi-1.1.0.json) and [1.2.1](tests/Fixtures/openapi-1.2.1.json) documents. For knowledge banks, unit tests check the outgoing request and the integration test validates it against the running 1.3 server's OpenAPI document. The schema checks reject misspelled fields the server would otherwise ignore.
-- **CI starts real Hindsight 1.1.0, 1.2.0, 1.2.1, 1.2.3 and 1.3.0 servers** (`hindsight-api-slim` with local ONNX embeddings and no LLM) and runs the integration suite against them, including a Laravel AI agent and a Symfony AI agent that each remember a fact from one conversation in the next. The 1.3 job also runs the Markdown and PDF examples end to end.
-- **The fake is checked against the same OpenAPI document and against real servers.** A unit test validates the request and response for each endpoint the fake simulates. The integration suite compares tag filters, document replacement, missing banks, pagination, bank deletion, rejected retains and accepted timestamps with the real servers.
+- **OpenAPI checks validate requests and responses** against the pinned [1.1.0](tests/Fixtures/openapi-1.1.0.json), [1.2.1](tests/Fixtures/openapi-1.2.1.json) and [1.3.2](tests/Fixtures/openapi-1.3.2.json) documents, each call against the oldest one that has it. For knowledge banks, unit tests check the outgoing request and the integration test validates it against the running 1.3 server's OpenAPI document. The schema checks reject misspelled fields the server would otherwise ignore.
+- **CI starts real Hindsight 1.1.0, 1.2.0, 1.2.1, 1.2.3, 1.3.0 and 1.3.2 servers** (`hindsight-api-slim` with local ONNX embeddings and no LLM) and runs the integration suite against them, including a Laravel AI agent and a Symfony AI agent that each remember a fact from one conversation in the next. The 1.3 jobs also run the Markdown and PDF examples end to end.
+- **The fake is checked against the same OpenAPI document and against real servers.** A unit test validates the request and response for each endpoint the fake simulates. The integration suite compares tag filters, document replacement, missing banks, pagination, reading memories by ID, bank deletion, rejected retains and accepted timestamps with the real servers.
 - **Queued retains run through Laravel's `queue:work --once` command** on the database queue driver, inside the test process with time travel: a job released while Hindsight answers `503` is stored once it is back, a retry after a lost answer sends the same operation ID, only the last failed attempt is reported, and a `401` fails the job without retries. Against a real server, a job run twice is one operation and one memory, while the same async retain sent twice without an operation ID stores two copies.
 - PHPStan at level 9. The client reads response fields without trusting their types, so an unexpected value from the server becomes `null` instead of a `TypeError`.
 
@@ -867,7 +889,7 @@ Without an LLM the server cannot run reflect or mental models, so those are cove
 | Laravel MCP | 1.x | latest and lowest allowed |
 | Symfony AI agent | 0.15, 1.0 | 0.15 and 1.0.0-BETA1 |
 | Neuron AI | 4.1+ | latest and lowest allowed |
-| Hindsight API | 1.1, 1.2, 1.3 (pages need 1.2.1, knowledge banks need 1.3) | 1.1.0, 1.2.0, 1.2.1, 1.2.3, 1.3.0 |
+| Hindsight API | 1.1, 1.2, 1.3 (pages need 1.2.1, knowledge banks need 1.3) | 1.1.0, 1.2.0, 1.2.1, 1.2.3, 1.3.0, 1.3.2 |
 | Guzzle | 7.15+, 8 | 7 and 8 |
 
 ## Contributing

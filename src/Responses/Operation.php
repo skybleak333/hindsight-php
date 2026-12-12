@@ -11,6 +11,7 @@ final readonly class Operation
 {
     /**
      * @param  array<string, mixed>  $raw  The response exactly as the API returned it.
+     * @param  string|null  $startedAt  When a worker picked up the last attempt (Hindsight 1.3.1+). Null while it waits.
      */
     public function __construct(
         public string $id,
@@ -21,6 +22,7 @@ final readonly class Operation
         public ?string $updatedAt,
         public ?string $completedAt,
         public array $raw,
+        public ?string $startedAt = null,
     ) {}
 
     /**
@@ -37,6 +39,7 @@ final readonly class Operation
             updatedAt: Fields::string($data, 'updated_at'),
             completedAt: Fields::string($data, 'completed_at'),
             raw: $data,
+            startedAt: Fields::string($data, 'started_at'),
         );
     }
 

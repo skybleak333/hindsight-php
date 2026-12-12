@@ -9,11 +9,13 @@ use DateTimeInterface;
 use Fedoseev\Hindsight\Exceptions\ConfigurationException;
 use Fedoseev\Hindsight\Exceptions\OperationFailedException;
 use Fedoseev\Hindsight\Exceptions\TimeoutException;
+use Fedoseev\Hindsight\Responses\Fields;
 use Fedoseev\Hindsight\Responses\Operation;
 use Fedoseev\Hindsight\Responses\OperationStatus;
 use Fedoseev\Hindsight\Responses\RecallResponse;
 use Fedoseev\Hindsight\Responses\ReflectResponse;
 use Fedoseev\Hindsight\Responses\RetainResponse;
+use Generator;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\MultipartStream;
@@ -43,6 +45,9 @@ class Hindsight
     public const VERSION = '0.3.0';
 
     private const KNOWLEDGE_BANKS_PATH = '/v1/default/knowledge-banks';
+
+    /** How many memories the server reads by ID in one request. */
+    private const MEMORIES_PER_REQUEST = 100;
 
     private readonly Transport $transport;
 
@@ -300,6 +305,32 @@ class Hindsight
     }
 
     /**
+     * Read several memories by ID, e.g. to check that recalled facts still stand before quoting them (Hindsight 1.3.2+).
+     *
+     * A memory that was deleted, or that the caller may not read, is listed in missing. An invalidated one is still
+     * returned, with its state set to "invalidated". The server takes 100 IDs at a time; more are sent in several requests.
+     *
+     * @param  array<array-key, string>  $memoryIds
+     * @return array{items: array<string, array<string, mixed>>, missing: list<string>}  Memories by ID, with the fields of getMemory().
+     */
+    public function getMemories(string $bankId, array $memoryIds): array
+    {
+        $memories = ['items' => [], 'missing' => []];
+
+        foreach (array_chunk(array_values(array_unique($memoryIds)), self::MEMORIES_PER_REQUEST) as $ids) {
+            $response = $this->transport->json('POST', Transport::path('/v1/default/banks/%s/memories/get', $bankId), ['ids' => $ids]);
+
+            foreach (Fields::map($response, 'items') ?? [] as $id => $memory) {
+                $memories['items'][$id] = Fields::map([$memory], '0') ?? [];
+            }
+
+            $memories['missing'] = [...$memories['missing'], ...Fields::strings($response, 'missing')];
+        }
+
+        return $memories;
+    }
+
+    /**
      * Delete every memory in the bank, or only those of one type. The bank itself stays.
      *
      * @return array<string, mixed>
@@ -355,6 +386,21 @@ class Hindsight
     public function getBankStats(string $bankId): array
     {
         return $this->transport->json('GET', Transport::path('/v1/default/banks/%s/stats', $bankId));
+    }
+
+    /**
+     * What the bank learned between two dates: memories per hour, new documents, the entities mentioned most and the
+     * observation with the most evidence (Hindsight 1.3.1+).
+     *
+     * @param  DateTimeInterface|string  $from  Inclusive.
+     * @param  DateTimeInterface|string  $until  Exclusive.
+     * @return array<string, mixed>
+     */
+    public function getBankStatsSummary(string $bankId, DateTimeInterface|string $from, DateTimeInterface|string $until): array
+    {
+        return $this->transport->json('GET', Transport::path('/v1/default/banks/%s/stats/summary', $bankId), query: [
+            'start_date' => $from, 'end_date' => $until,
+        ]);
     }
 
     /**
@@ -449,13 +495,56 @@ class Hindsight
 
     /**
      * @param  list<string>|null  $tags
+     * @param  string|null  $cursor  The next_cursor of the previous page, instead of an offset (Hindsight 1.3.2+).
+     * @param  array<string, mixed>  $query  Other query parameters, e.g. ["tags_match" => TagsMatch::AllStrict].
      * @return array<string, mixed>
      */
-    public function listDocuments(string $bankId, ?string $search = null, ?array $tags = null, ?int $limit = null, ?int $offset = null): array
-    {
+    public function listDocuments(
+        string $bankId,
+        ?string $search = null,
+        ?array $tags = null,
+        ?int $limit = null,
+        ?int $offset = null,
+        ?string $cursor = null,
+        array $query = [],
+    ): array {
         return $this->transport->json('GET', Transport::path('/v1/default/banks/%s/documents', $bankId), query: [
-            'q' => $search, 'tags' => $tags, 'limit' => $limit, 'offset' => $offset,
+            'q' => $search, 'tags' => $tags, 'limit' => $limit, 'offset' => $offset, 'cursor' => $cursor, ...$query,
         ]);
+    }
+
+    /**
+     * Every document of the bank, fetched page by page while you iterate.
+     *
+     * Hindsight 1.3.2 and later continue from a cursor, so documents written or deleted on the way do not shift the
+     * next page. Older servers count an offset: there, collect the IDs first if the loop deletes or retains documents.
+     *
+     * @param  list<string>|null  $tags
+     * @param  array<string, mixed>  $query  Other filters, as in listDocuments().
+     * @return Generator<int, array<string, mixed>>
+     */
+    public function eachDocument(string $bankId, ?string $search = null, ?array $tags = null, int $pageSize = 100, array $query = []): Generator
+    {
+        $cursor = null;
+        $seen = 0;
+
+        do {
+            $page = $this->listDocuments($bankId, $search, $tags, $pageSize, $cursor === null && $seen > 0 ? $seen : null, $cursor, $query);
+            $documents = Fields::objects($page, 'items');
+
+            foreach ($documents as $document) {
+                yield $seen++ => $document;
+            }
+
+            $hadCursor = $cursor !== null;
+            $cursor = Fields::string($page, 'next_cursor');
+
+            // Without a cursor this is the last page, or a server older than 1.3.2, where the total says whether
+            // more follow. A capped search reports too low a total: there only a page that is not full is the last.
+            $more = $cursor !== null || (! $hadCursor && (Fields::bool($page, 'total_is_estimate') === true
+                ? count($documents) >= (Fields::int($page, 'limit') ?? $pageSize)
+                : $seen < (Fields::int($page, 'total') ?? 0)));
+        } while ($documents !== [] && $more);
     }
 
     /**
@@ -750,6 +839,25 @@ class Hindsight
     {
         return $this->transport->json('GET', Transport::path('/v1/default/banks/%s/mental-models', $bankId), query: [
             'tags' => $tags, 'detail' => $detail, 'limit' => $limit, 'offset' => $offset,
+        ]);
+    }
+
+    /**
+     * Full-text and vector search over the bank's mental models, pages included (Hindsight 1.3.2+).
+     *
+     * @param  int|null  $limit  At most 50. The server returns 10 by default.
+     * @param  list<string>|null  $tags  Only mental models with these tags, matched as $tagsMatch says.
+     * @return array<string, mixed>  Contains results, each with id, name, snippet and score, and total.
+     */
+    public function searchMentalModels(
+        string $bankId,
+        string $query,
+        ?int $limit = null,
+        ?array $tags = null,
+        TagsMatch|string $tagsMatch = TagsMatch::Any,
+    ): array {
+        return $this->transport->json('GET', Transport::path('/v1/default/banks/%s/mental-models/search', $bankId), query: [
+            'q' => $query, 'limit' => $limit, 'tags' => $tags, 'tags_match' => self::tagsMatch($tagsMatch),
         ]);
     }
 

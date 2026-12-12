@@ -18,6 +18,7 @@ final readonly class RecallResult implements Stringable
      * @param  array<string, mixed>|null  $metadata
      * @param  array<string, mixed>|null  $scores
      * @param  array<string, mixed>  $raw  The result exactly as the API returned it.
+     * @param  int|null  $proofCount  How many facts back an observation (Hindsight 1.3.1+). Null for other types.
      */
     public function __construct(
         public string $id,
@@ -34,6 +35,7 @@ final readonly class RecallResult implements Stringable
         public ?array $metadata,
         public ?array $scores,
         public array $raw,
+        public ?int $proofCount = null,
     ) {}
 
     /**
@@ -56,6 +58,7 @@ final readonly class RecallResult implements Stringable
             metadata: Fields::map($data, 'metadata'),
             scores: Fields::map($data, 'scores'),
             raw: $data,
+            proofCount: Fields::int($data, 'proof_count'),
         );
     }
 

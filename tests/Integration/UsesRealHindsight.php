@@ -51,6 +51,18 @@ trait UsesRealHindsight
         return $this->hindsight;
     }
 
+    protected function serverHas(string $version): bool
+    {
+        return version_compare((string) ($this->hindsight->version()['api_version'] ?? '0'), $version, '>=');
+    }
+
+    protected function requireServer(string $version): void
+    {
+        if (! $this->serverHas($version)) {
+            $this->markTestSkipped("This came with Hindsight {$version}.");
+        }
+    }
+
     protected function newBank(): string
     {
         return $this->banks[] = 'hindsight-php-test-'.bin2hex(random_bytes(6));

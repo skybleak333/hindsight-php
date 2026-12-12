@@ -17,7 +17,7 @@ use Psr\Http\Message\ResponseInterface;
 /**
  * An in-memory stand-in for the Hindsight API, behind HindsightFake.
  *
- * It answers retain, recall, list memories, delete bank, reflect, operation status, health, version and text Knowledge Bank requests,
+ * It answers retain, recall, list memories, get memories by ID, delete bank, reflect, operation status, health, version and text Knowledge Bank requests,
  * with three simplifications: a retained item is stored as one memory with its text unchanged (no fact
  * extraction), recall returns every memory of the bank that passes the type and tag filters (no ranking, no
  * token budget), and async work is finished at once.
@@ -28,7 +28,7 @@ final class FakeServer implements ClientInterface
 {
     use SimulatesKnowledgeBanks;
 
-    private const BANK_PATH = '#^/v1/default/banks/([^/]+)(?:/(memories/recall|memories/list|memories|reflect|operations/([^/]+)))?$#';
+    private const BANK_PATH = '#^/v1/default/banks/([^/]+)(?:/(memories/recall|memories/list|memories/get|memories|reflect|operations/([^/]+)))?$#';
 
     /** @var array<string, list<array<string, mixed>>> Memories by bank, as recall returns them. */
     private array $memories = [];
@@ -174,6 +174,7 @@ final class FakeServer implements ClientInterface
                 $method === 'POST' && $endpoint === 'memories' => $this->retain($bankId, $body),
                 $method === 'POST' && $endpoint === 'memories/recall' => $this->recall($bankId, $body),
                 $method === 'GET' && $endpoint === 'memories/list' => $this->listMemories($bankId, Query::parse($request->getUri()->getQuery())),
+                $method === 'POST' && $endpoint === 'memories/get' => $this->getMemories($bankId, $body),
                 $method === 'DELETE' && $endpoint === '' => $this->deleteBank($bankId),
                 $method === 'POST' && $endpoint === 'reflect' => $this->reflect($bankId, $body),
                 $method === 'GET' && isset($match[3]) => $this->operation($bankId, rawurldecode($match[3])),
@@ -435,6 +436,35 @@ final class FakeServer implements ClientInterface
         ], array_slice($matches, $page['offset'], $page['limit']));
 
         return self::json(['items' => $items, 'total' => count($matches), ...$page]);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function getMemories(string $bankId, array $body): ResponseInterface
+    {
+        $this->record('getMemories', $bankId, $body);
+
+        if (! isset($this->memories[$bankId])) {
+            return self::json(['detail' => "Bank '{$bankId}' not found"], 404);
+        }
+
+        $ids = array_unique(self::strings($body['ids'] ?? null));
+        $known = array_column($this->memories[$bankId], null, 'id');
+        $items = [];
+
+        foreach (array_intersect_key($known, array_flip($ids)) as $id => $memory) {
+            $items[$id] = [
+                'id' => $id,
+                'text' => $memory['text'],
+                'context' => $memory['context'] ?? '',
+                'type' => $memory['type'],
+                'document_id' => $memory['document_id'] ?? null,
+                'tags' => $memory['tags'] ?? [],
+                'metadata' => (object) ($memory['metadata'] ?? []),
+                'state' => 'valid',
+            ];
+        }
+
+        return self::json(['items' => (object) $items, 'missing' => array_values(array_diff($ids, array_keys($items)))]);
     }
 
     private function deleteBank(string $bankId): ResponseInterface

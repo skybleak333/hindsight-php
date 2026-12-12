@@ -23,6 +23,8 @@ final class OpenApiContract
 
     private static ?self $v1_2 = null;
 
+    private static ?self $v1_3 = null;
+
     /** @var array<string, mixed> The document as arrays, for finding operations. Schemas are validated from the registered copy. */
     private array $spec;
 
@@ -68,6 +70,14 @@ final class OpenApiContract
         return self::$v1_2 ??= new self((string) file_get_contents(__DIR__.'/../Fixtures/openapi-1.2.1.json'));
     }
 
+    /**
+     * The 1.3.2 document, for what 1.3 added, such as reading memories by ID.
+     */
+    public static function v1_3(): self
+    {
+        return self::$v1_3 ??= new self((string) file_get_contents(__DIR__.'/../Fixtures/openapi-1.3.2.json'));
+    }
+
     public static function fromDocument(object $document): self
     {
         return new self(json_encode($document, JSON_THROW_ON_ERROR));
@@ -75,11 +85,24 @@ final class OpenApiContract
 
     /**
      * The oldest document that has the operation: everything 1.1 had is checked against 1.1.0, so the client
-     * does not start sending what only newer servers accept, and what 1.2 added is checked against 1.2.1.
+     * does not start sending what only newer servers accept, what 1.2 added is checked against 1.2.1, and the
+     * rest against 1.3.2. A literal path wins over a template of an older document: 1.1.0 reads mental-models/search
+     * as a mental model called "search".
      */
     public static function for(string $method, string $path): self
     {
-        return self::instance()->candidates(strtolower($method), $path) !== [] ? self::instance() : self::v1_2();
+        $best = self::v1_3();
+        $fewest = PHP_INT_MAX;
+
+        foreach ([self::instance(), self::v1_2(), self::v1_3()] as $contract) {
+            $placeholders = min([PHP_INT_MAX, ...array_values($contract->candidates(strtolower($method), $path))]);
+
+            if ($placeholders < $fewest) {
+                [$best, $fewest] = [$contract, $placeholders];
+            }
+        }
+
+        return $best;
     }
 
     public function version(): string

@@ -123,6 +123,36 @@ final class FakeMatchesServerTest extends TestCase
         $this->assertSame($details['server'], $details['fake']);
     }
 
+    public function test_reading_memories_by_id(): void
+    {
+        $this->requireServer('1.3.2');
+
+        $unknown = '0b6e2c6e-0000-4000-8000-000000000000';
+        $answers = [];
+
+        foreach (['server' => $this->hindsight, 'fake' => new HindsightFake] as $name => $client) {
+            $bank = $this->newBank();
+            $client->retain($bank, self::PREFIX.'rosemary', context: 'winter garden', documentId: 'rosemary', metadata: ['bed' => '3'], tags: ['home']);
+            $id = $client->recall($bank, 'Garden note')->results[0]->id;
+
+            $memories = $client->getMemories($bank, [$id, $unknown]);
+            $this->assertSame([$unknown], $memories['missing'], $name);
+
+            $answers[$name] = array_map(
+                fn (string $field): mixed => $memories['items'][$id][$field],
+                ['text', 'context', 'type', 'document_id', 'tags', 'metadata', 'state'],
+            );
+
+            try {
+                $client->getMemories($this->newBank(), [$unknown]);
+                $this->fail("{$name}: expected a 404 for a bank nobody wrote to.");
+            } catch (NotFoundException) {
+            }
+        }
+
+        $this->assertSame($answers['server'], $answers['fake']);
+    }
+
     public function test_paging_and_deleting_a_bank_matches_the_server(): void
     {
         foreach (['server' => $this->hindsight, 'fake' => new HindsightFake] as $name => $client) {

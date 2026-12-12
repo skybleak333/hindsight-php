@@ -68,5 +68,8 @@ final class PagesTest extends ClientTestCase
     {
         $this->assertSame('1.1.0', OpenApiContract::for('POST', '/v1/default/banks/support/memories')->version());
         $this->assertSame('1.2.1', OpenApiContract::for('GET', '/v1/default/banks/support/pages/tree')->version());
+        $this->assertSame('1.3.2', OpenApiContract::for('POST', '/v1/default/banks/support/memories/get')->version());
+        $this->assertSame('1.1.0', OpenApiContract::for('GET', '/v1/default/banks/support/mental-models/mm1')->version());
+        $this->assertSame('1.3.2', OpenApiContract::for('GET', '/v1/default/banks/support/mental-models/search')->version());
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fedoseev\Hindsight\Tests\Integration;
 
+use DateTimeImmutable;
 use Fedoseev\Hindsight\Exceptions\ApiException;
 use Fedoseev\Hindsight\Exceptions\NotFoundException;
 use Fedoseev\Hindsight\Hindsight;
@@ -159,6 +160,73 @@ final class ClientTest extends TestCase
 
         $this->expectException(NotFoundException::class);
         $this->hindsight->getDocument($this->bank, 'office-news');
+    }
+
+    public function test_every_document_is_listed_once_while_the_loop_deletes_them(): void
+    {
+        $this->hindsight->retainBatch($this->bank, array_map(
+            static fn (int $number): array => ['content' => "Room {$number} is on the second floor.", 'document_id' => "room-{$number}"],
+            range(1, 5),
+        ));
+
+        $documents = $this->hindsight->eachDocument($this->bank, pageSize: 2);
+
+        // Before 1.3.2 the server only counts an offset, and deleting on the way would skip documents.
+        if (! $this->serverHas('1.3.2')) {
+            $documents = iterator_to_array($documents);
+        }
+
+        $seen = [];
+
+        foreach ($documents as $document) {
+            $seen[] = $document['id'];
+            $this->hindsight->deleteDocument($this->bank, $document['id']);
+        }
+
+        sort($seen);
+        $this->assertSame(['room-1', 'room-2', 'room-3', 'room-4', 'room-5'], $seen);
+        $this->assertSame(0, $this->hindsight->listDocuments($this->bank)['total']);
+    }
+
+    public function test_recalled_memories_can_be_read_again_by_id(): void
+    {
+        $this->requireServer('1.3.2');
+
+        $this->hindsight->retain($this->bank, 'Dave leads the Lisbon office.', documentId: 'lisbon');
+        $this->hindsight->retain($this->bank, 'Erin leads the Oslo office.', documentId: 'oslo');
+        $ids = array_column($this->hindsight->recall($this->bank, 'Who leads the office?')->results, 'id', 'documentId');
+        $this->hindsight->deleteDocument($this->bank, 'oslo');
+
+        $memories = $this->hindsight->getMemories($this->bank, $ids);
+
+        OpenApiContract::v1_3()->assertServerResponse('POST', "/v1/default/banks/{$this->bank}/memories/get", $this->recorder->lastBody());
+        $this->assertSame([$ids['lisbon']], array_keys($memories['items']));
+        $this->assertStringContainsString('Lisbon', $memories['items'][$ids['lisbon']]['text']);
+        $this->assertSame('valid', $memories['items'][$ids['lisbon']]['state']);
+        $this->assertSame([$ids['oslo']], $memories['missing']);
+    }
+
+    public function test_stats_summary_counts_this_weeks_documents(): void
+    {
+        $this->requireServer('1.3.1');
+
+        $this->hindsight->retain($this->bank, 'The office moves to Amsterdam in March.', documentId: 'office-news');
+
+        $summary = $this->hindsight->getBankStatsSummary($this->bank, new DateTimeImmutable('-1 day'), new DateTimeImmutable('+1 day'));
+
+        OpenApiContract::v1_3()->assertServerResponse('GET', "/v1/default/banks/{$this->bank}/stats/summary", $this->recorder->lastBody());
+        $this->assertSame(1, $summary['documents']);
+        $this->assertNotEmpty($summary['hours']);
+    }
+
+    public function test_mental_models_can_be_searched(): void
+    {
+        $this->requireServer('1.3.2');
+
+        $this->hindsight->createBank($this->bank);
+
+        $this->assertSame(0, $this->hindsight->searchMentalModels($this->bank, 'customer profile', limit: 5)['total']);
+        OpenApiContract::v1_3()->assertServerResponse('GET', "/v1/default/banks/{$this->bank}/mental-models/search", $this->recorder->lastBody());
     }
 
     public function test_memories_can_be_listed_and_cleared(): void

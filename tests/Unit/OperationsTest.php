@@ -25,6 +25,15 @@ final class OperationsTest extends ClientTestCase
         $this->assertFalse($operation->isFinished());
     }
 
+    public function test_an_operation_says_when_a_worker_started_it(): void
+    {
+        $this->http->json(['operation_id' => 'op-1', 'status' => 'processing', 'started_at' => '2026-12-10T10:00:01Z']);
+        $this->assertSame('2026-12-10T10:00:01Z', $this->hindsight->getOperation('b1', 'op-1')->startedAt);
+
+        $this->http->json(['operation_id' => 'op-1', 'status' => 'pending']);
+        $this->assertNull($this->hindsight->getOperation('b1', 'op-1')->startedAt);
+    }
+
     public function test_wait_for_operation_polls_until_it_completes(): void
     {
         $this->respond('GET', '/v1/default/banks/b1/operations/op-1', ['operation_id' => 'op-1', 'status' => 'pending']);
