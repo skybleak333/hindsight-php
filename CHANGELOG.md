@@ -199,7 +199,8 @@ First release. Tested against Hindsight 1.1.0, Laravel 12 and 13, and Laravel AI
 - `withTimeout()` for a copy of the client with a shorter timeout. The middleware and tools use short timeouts by default, so a hung server does not hold up an agent for two minutes.
 - `ConfigurationException` for a malformed URL, thrown when the client is created.
 
-[Unreleased]: https://github.com/skybleak333/hindsight-php/compare/v0.19.2...HEAD
+[Unreleased]: https://github.com/skybleak333/hindsight-php/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.20.0
 [0.19.2]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.2
 [0.19.1]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.1
 [0.19.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.0
