@@ -7,7 +7,7 @@ All notable changes to this package are documented here. The format follows [Kee
 ### Added
 
 - Read many memories by ID with `getMemories()` (Hindsight 1.3.2+). It sends 100 IDs per request and says which memories are gone, so an application can check stored facts before it quotes them. `Hindsight::fake()` supports it.
-- Walk every document of a bank with `eachDocument()`. It fetches pages as the loop runs and follows the cursor of Hindsight 1.3.2, so deleting or retaining documents on the way skips nothing. Older servers are read by offset.
+- Walk every document of a bank with `eachDocument()`. It fetches pages as the loop runs, in the order the documents were first stored, so the loop may update them. It follows the cursor of Hindsight 1.3.2 and reads older servers by offset.
 - `listDocuments()` takes the cursor of the previous page, and other filters such as `tags_match` in `$query`.
 - Search mental models with `searchMentalModels()` (Hindsight 1.3.2+) and read what a bank learned between two dates with `getBankStatsSummary()` (1.3.1+).
 - `RecallResult::$proofCount` says how many facts back an observation, and `Operation::$startedAt` when a worker picked the operation up (Hindsight 1.3.1+).

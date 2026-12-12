@@ -142,8 +142,8 @@ final class BanksTest extends ClientTestCase
         $this->assertSame([], $this->http->requests, 'Nothing is fetched before the first document is asked for.');
         $this->assertSame(['doc-1', 'doc-2', 'doc-3'], array_column(iterator_to_array($documents), 'id'));
         $this->assertSame([
-            '/v1/default/banks/support/documents?tags=user%3A42&limit=2&tags_match=all_strict',
-            '/v1/default/banks/support/documents?tags=user%3A42&limit=2&cursor=after-2&tags_match=all_strict',
+            '/v1/default/banks/support/documents?tags=user%3A42&limit=2&time_field=created_at&tags_match=all_strict',
+            '/v1/default/banks/support/documents?tags=user%3A42&limit=2&cursor=after-2&time_field=created_at&tags_match=all_strict',
         ], $this->requestTargets());
 
         foreach ($this->http->requests as $request) {
@@ -158,8 +158,8 @@ final class BanksTest extends ClientTestCase
 
         $this->assertSame(['doc-1', 'doc-2', 'doc-3', 'doc-4'], array_column(iterator_to_array($this->hindsight->eachDocument('support', pageSize: 2)), 'id'));
         $this->assertSame([
-            '/v1/default/banks/support/documents?limit=2',
-            '/v1/default/banks/support/documents?limit=2&offset=2',
+            '/v1/default/banks/support/documents?limit=2&time_field=created_at',
+            '/v1/default/banks/support/documents?limit=2&offset=2&time_field=created_at',
         ], $this->requestTargets());
     }
 

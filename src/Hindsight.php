@@ -514,10 +514,11 @@ class Hindsight
     }
 
     /**
-     * Every document of the bank, fetched page by page while you iterate.
+     * Every document of the bank, newest first, fetched page by page while you iterate.
      *
-     * Hindsight 1.3.2 and later continue from a cursor, so documents written or deleted on the way do not shift the
-     * next page. Older servers count an offset: there, collect the IDs first if the loop deletes or retains documents.
+     * The order is by creation, which a later retain into the same document does not change, so the loop may update
+     * documents. If it deletes them, collect the IDs first: only Hindsight 1.3.2+ on PostgreSQL resumes after the last
+     * document it returned. Other servers count how many they returned, and a deletion makes them skip one.
      *
      * @param  list<string>|null  $tags
      * @param  array<string, mixed>  $query  Other filters, as in listDocuments().
@@ -529,7 +530,9 @@ class Hindsight
         $seen = 0;
 
         do {
-            $page = $this->listDocuments($bankId, $search, $tags, $pageSize, $cursor === null && $seen > 0 ? $seen : null, $cursor, $query);
+            $page = $this->listDocuments($bankId, $search, $tags, $pageSize, $cursor === null && $seen > 0 ? $seen : null, $cursor, [
+                'time_field' => 'created_at', ...$query,
+            ]);
             $documents = Fields::objects($page, 'items');
 
             foreach ($documents as $document) {

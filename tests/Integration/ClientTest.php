@@ -162,30 +162,26 @@ final class ClientTest extends TestCase
         $this->hindsight->getDocument($this->bank, 'office-news');
     }
 
-    public function test_every_document_is_listed_once_while_the_loop_deletes_them(): void
+    public function test_every_document_is_listed_once_while_the_loop_updates_them(): void
     {
         $this->hindsight->retainBatch($this->bank, array_map(
             static fn (int $number): array => ['content' => "Room {$number} is on the second floor.", 'document_id' => "room-{$number}"],
             range(1, 5),
         ));
 
-        $documents = $this->hindsight->eachDocument($this->bank, pageSize: 2);
-
-        // Before 1.3.2 the server only counts an offset, and deleting on the way would skip documents.
-        if (! $this->serverHas('1.3.2')) {
-            $documents = iterator_to_array($documents);
-        }
-
         $seen = [];
 
-        foreach ($documents as $document) {
+        foreach ($this->hindsight->eachDocument($this->bank, pageSize: 2) as $document) {
             $seen[] = $document['id'];
-            $this->hindsight->deleteDocument($this->bank, $document['id']);
+
+            // The server lists the latest write first by default, where these updates would reshuffle the next page.
+            foreach (['room-1', 'room-3', 'room-5'] as $room) {
+                $this->hindsight->retain($this->bank, count($seen)." people sit in {$room}.", documentId: $room);
+            }
         }
 
         sort($seen);
         $this->assertSame(['room-1', 'room-2', 'room-3', 'room-4', 'room-5'], $seen);
-        $this->assertSame(0, $this->hindsight->listDocuments($this->bank)['total']);
     }
 
     public function test_recalled_memories_can_be_read_again_by_id(): void

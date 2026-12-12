@@ -226,14 +226,14 @@ $ticket->forgetMemories($known['missing']); // deleted since, or not readable wi
 `eachDocument()` walks all documents of a bank and fetches a page only when the loop gets there:
 
 ```php
-foreach ($hindsight->eachDocument('support', tags: ['import:2025']) as $document) {
-    if (! $catalogue->has($document['id'])) {
-        $hindsight->deleteDocument('support', $document['id']);
+foreach ($hindsight->eachDocument('support', tags: ['source:wiki']) as $document) {
+    if ($wiki->changedSince($document['id'], $document['updated_at'])) {
+        $hindsight->retain('support', $wiki->text($document['id']), documentId: $document['id'], tags: ['source:wiki']);
     }
 }
 ```
 
-From Hindsight 1.3.2 it follows the server's cursor, so deleting on the way skips nothing. On older servers it counts an offset: collect the IDs first if the loop deletes or retains documents.
+Documents come in the order they were first stored, so updating them in the loop does not move the next page. If the loop deletes documents, collect the IDs first with `iterator_to_array()`. Only Hindsight 1.3.2 and later on PostgreSQL resumes after the last document it returned; other servers count, and skip one for each document deleted.
 
 Pages, new in Hindsight 1.2.1, put mental models into a tree of folders. The server writes a page in the background from its question with its LLM and keeps it up to date; you can read it as markdown, search all pages, or export them as markdown files:
 
