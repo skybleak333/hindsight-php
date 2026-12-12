@@ -4,6 +4,11 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Store memories through Symfony Messenger. Dispatch `RetainMemory`, or pass the bus to `HindsightMemory` or the `Retain` tool. `HindsightBundle` registers the handler. Every delivery of a message is one operation in Hindsight, temporary failures follow the transport's retry strategy, and others go to the failure transport at once.
+- Receive webhooks in Symfony with `HindsightRequestParser` for `symfony/webhook`. Consumers get a `HindsightEvent` with the verified webhook.
+
 ## [0.21.0] - 2026-12-12
 
 ### Added

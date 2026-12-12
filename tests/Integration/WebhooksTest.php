@@ -7,10 +7,12 @@ namespace Fedoseev\Hindsight\Tests\Integration;
 use Fedoseev\Hindsight\Laravel\Events\WebhookReceived;
 use Fedoseev\Hindsight\Laravel\HindsightServiceProvider;
 use Fedoseev\Hindsight\Laravel\Http\ReceiveWebhook;
+use Fedoseev\Hindsight\Symfony\Webhook\HindsightRequestParser;
 use Fedoseev\Hindsight\WebhookEvent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Orchestra\Testbench\TestCase;
+use Symfony\Component\HttpFoundation\Request;
 
 final class WebhooksTest extends TestCase
 {
@@ -74,6 +76,13 @@ final class WebhooksTest extends TestCase
             }
             $this->assertEquals($events[0], $events[1]);
             $this->assertLaravelHandlesTheEventOnce($deliveries, $secret, $events[0]);
+
+            foreach ($deliveries as $received) {
+                $parsed = (new HindsightRequestParser)->parse(Request::create('/webhook/hindsight', 'POST', server: [
+                    'HTTP_X_HINDSIGHT_SIGNATURE_V2' => $received['signature'],
+                ], content: (string) base64_decode($received['body'], true)), $secret);
+                $this->assertEquals($events[0], $parsed->webhook);
+            }
 
             $this->assertTrue($this->hindsight->deleteWebhook($bank, $id)['success']);
             $this->assertSame([], $this->hindsight->listWebhooks($bank)['items']);

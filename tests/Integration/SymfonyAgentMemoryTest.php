@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Fedoseev\Hindsight\Tests\Integration;
 
 use Fedoseev\Hindsight\Symfony\Ai\HindsightMemory;
+use Fedoseev\Hindsight\Symfony\Messenger\RetainMemory;
+use Fedoseev\Hindsight\Symfony\Messenger\RetainMemoryHandler;
 use PHPUnit\Framework\TestCase;
 use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Memory\MemoryInputProcessor;
@@ -52,6 +54,23 @@ final class SymfonyAgentMemoryTest extends TestCase
         $this->assertCount(1, $sent);
         $this->assertStringContainsString('From long-term memory', $sent[0]);
         $this->assertStringContainsString('teal', $sent[0]);
+    }
+
+    public function test_a_queued_exchange_handled_twice_is_stored_once(): void
+    {
+        $bank = $this->newBank();
+        $message = new RetainMemory($bank, 'Carol takes the 8:15 train to work.', timestamp: '2026-03-02T08:15:00+00:00');
+        $handler = new RetainMemoryHandler($this->hindsight);
+
+        $handler($message);
+        // Messenger delivers it again when the worker died before the acknowledgement.
+        $handler(unserialize(serialize($message)));
+        $this->assertTrue($this->hindsight->waitForOperation($bank, $message->operationId, timeout: 60, interval: 0.25)->isCompleted());
+
+        $memories = $this->hindsight->recall($bank, 'How does Carol get to work?')->results;
+        $this->assertCount(1, $memories);
+        $this->assertStringContainsString('8:15 train', $memories[0]->text);
+        $this->assertStringStartsWith('2026-03-02', (string) $memories[0]->mentionedAt);
     }
 
     public function test_the_first_conversation_of_a_new_user_is_not_an_error(): void

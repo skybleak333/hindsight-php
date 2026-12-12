@@ -92,7 +92,7 @@ jobs:
         run: vendor/bin/phpunit --testsuite unit
 
   symfony-ai:
-    name: PHP 8.4, Symfony AI ${{ matrix.agent }}
+    name: PHP 8.4, Symfony AI ${{ matrix.agent }}${{ matrix.symfony != 'latest' && format(', Symfony {0}', matrix.symfony) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -100,6 +100,10 @@ jobs:
       fail-fast: false
       matrix:
         agent: ['0.15', '1.0 beta']
+        symfony: ['latest']
+        include:
+          - agent: '0.15'
+            symfony: '7.4'
 
     steps:
       - uses: actions/checkout@v5
@@ -113,10 +117,15 @@ jobs:
         run: |
           composer remove --dev laravel/ai laravel/mcp orchestra/testbench --no-update --no-interaction
           if [ "${{ matrix.agent }}" = "1.0 beta" ]; then composer require --dev "symfony/ai-agent:^1.0@beta" "symfony/ai-platform:^1.0@beta" --no-update --no-interaction; fi
+          if [ "${{ matrix.symfony }}" != "latest" ]; then
+            for package in config dependency-injection framework-bundle http-kernel messenger property-access remote-event serializer webhook; do
+              composer require --dev "symfony/${package}:${{ matrix.symfony }}.*" --no-update --no-interaction
+            done
+          fi
           composer update --prefer-dist --no-interaction --no-progress
 
       - name: Show versions
-        run: composer show | grep -E '^(symfony/ai-agent|symfony/ai-platform|guzzlehttp/guzzle|phpunit/phpunit) '
+        run: composer show | grep -E '^(symfony/ai-agent|symfony/ai-platform|symfony/framework-bundle|symfony/messenger|symfony/webhook|guzzlehttp/guzzle|phpunit/phpunit) '
 
       - name: Run tests
         run: vendor/bin/phpunit --testsuite symfony

@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Fedoseev\Hindsight\Symfony;
 
 use Fedoseev\Hindsight\Hindsight;
+use Fedoseev\Hindsight\Symfony\Messenger\RetainMemoryHandler;
+use Fedoseev\Hindsight\Symfony\Webhook\HindsightRequestParser;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Webhook\Client\AbstractRequestParser;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
@@ -18,6 +22,9 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *     hindsight:
  *         url: '%env(HINDSIGHT_URL)%'
  *         api_key: '%env(default::HINDSIGHT_API_KEY)%'
+ *
+ * With symfony/messenger installed it also registers the handler of RetainMemory messages, and with
+ * symfony/webhook the parser of Hindsight webhooks.
  */
 final class HindsightBundle extends AbstractBundle
 {
@@ -56,5 +63,16 @@ final class HindsightBundle extends AbstractBundle
             ])
             ->alias('hindsight', Hindsight::class)
                 ->public();
+
+        if (interface_exists(MessageBusInterface::class)) {
+            $container->services()
+                ->set(RetainMemoryHandler::class)
+                ->args([service(Hindsight::class)])
+                ->tag('messenger.message_handler');
+        }
+
+        if (class_exists(AbstractRequestParser::class)) {
+            $container->services()->set(HindsightRequestParser::class);
+        }
     }
 }

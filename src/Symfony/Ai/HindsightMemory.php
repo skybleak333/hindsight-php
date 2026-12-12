@@ -10,6 +10,8 @@ use Fedoseev\Hindsight\Exceptions\HindsightException;
 use Fedoseev\Hindsight\Exceptions\NotFoundException;
 use Fedoseev\Hindsight\Hindsight;
 use Fedoseev\Hindsight\Responses\RecallResponse;
+use Fedoseev\Hindsight\Symfony\Messenger\DispatchesRetain;
+use Fedoseev\Hindsight\Symfony\Messenger\RetainMemory;
 use Fedoseev\Hindsight\TagsMatch;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -23,6 +25,7 @@ use Symfony\AI\Platform\Message\UserMessage;
 use Symfony\AI\Platform\Result\MultiPartResult;
 use Symfony\AI\Platform\Result\ResultInterface;
 use Symfony\AI\Platform\Result\TextResult;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Long-term memory for Symfony AI agents: recalls what the bank knows about the
@@ -38,6 +41,8 @@ use Symfony\AI\Platform\Result\TextResult;
  */
 final class HindsightMemory implements MemoryProviderInterface, OutputProcessorInterface
 {
+    use DispatchesRetain;
+
     public const DEFAULT_CONTEXT = 'Conversation between a user and an AI assistant';
 
     public const DEFAULT_TIMEOUT = 10.0;
@@ -50,6 +55,7 @@ final class HindsightMemory implements MemoryProviderInterface, OutputProcessorI
      * @param  float|null  $timeout  seconds for each call; by default 10 for recall and an async retain,
      *                               and the client's own timeout for a retain that waits for the facts
      * @param  (Closure(RecallResponse): ?string)|null  $recallFormatter  formats non-empty recall before the model call; returns null or blank to omit it
+     * @param  MessageBusInterface|null  $bus  retain through Messenger instead of calling Hindsight during the run
      */
     public function __construct(
         private readonly Hindsight $client,
@@ -67,7 +73,10 @@ final class HindsightMemory implements MemoryProviderInterface, OutputProcessorI
         private readonly bool $throw = false,
         private readonly LoggerInterface $logger = new NullLogger,
         private readonly ?Closure $recallFormatter = null,
-    ) {}
+        private readonly ?MessageBusInterface $bus = null,
+    ) {
+        self::assertQueueable($bus, $async);
+    }
 
     /**
      * @return list<Memory>
@@ -141,16 +150,27 @@ final class HindsightMemory implements MemoryProviderInterface, OutputProcessorI
         }
 
         try {
-            $this->client($this->timeout ?? ($this->async ? self::DEFAULT_TIMEOUT : null))->retain(
-                $this->bankId(),
-                "USER: {$message}\nASSISTANT: {$answer}",
-                context: $this->context,
-                tags: $this->tags,
-                async: $this->async,
-            );
+            $this->store($this->bankId(), "USER: {$message}\nASSISTANT: {$answer}");
         } catch (HindsightException $exception) {
             $this->handleError($exception, 'retain');
         }
+    }
+
+    private function store(string $bankId, string $exchange): void
+    {
+        if ($this->bus !== null) {
+            self::dispatchRetain($this->bus, new RetainMemory($bankId, $exchange, $this->context, tags: $this->tags));
+
+            return;
+        }
+
+        $this->client($this->timeout ?? ($this->async ? self::DEFAULT_TIMEOUT : null))->retain(
+            $bankId,
+            $exchange,
+            context: $this->context,
+            tags: $this->tags,
+            async: $this->async,
+        );
     }
 
     private function bankId(): string

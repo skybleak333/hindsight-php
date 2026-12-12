@@ -689,7 +689,7 @@ $memory = new HindsightMemory(
 );
 ```
 
-The other named arguments work like the options of the Laravel middleware: `tags` and `tagsMatch`, `budget`, `maxTokens` and `types` for recall, `context`, `recall: false` or `retain: false`, `async: false` to wait until Hindsight has extracted the facts, `timeout` and `throw`. Recall and an async retain wait 10 seconds by default, a retain with `async: false` the client's own timeout. There is no `document()` or `queue()`.
+The other named arguments work like the options of the Laravel middleware: `tags` and `tagsMatch`, `budget`, `maxTokens` and `types` for recall, `context`, `recall: false` or `retain: false`, `async: false` to wait until Hindsight has extracted the facts, `timeout`, `throw` and `bus` to [store through Messenger](#queued-retains-with-symfony-messenger). Recall and an async retain wait 10 seconds by default, a retain with `async: false` the client's own timeout. There is no `document()`.
 
 Without `throw`, a failed recall or retain is logged as a warning to the `logger` you pass (nothing is logged without one), and the agent answers without memory. The first conversation of a new user, whose bank does not exist yet, is not an error.
 
@@ -718,7 +718,7 @@ $toolbox = new Toolbox([
 $agent = new Agent($platform, 'gpt-5-mini', toolbox: $toolbox);
 ```
 
-They take the bank, `tags` and `tagsMatch` like `HindsightMemory`, and `budget` (recall and reflect), `maxTokens` (recall), `async` (retain), `timeout` and `logger` as named arguments. Their texts and defaults are the same as in the [Laravel AI SDK tools](#the-tools): a recall gives the memories most relevant first, a new user's empty bank is "No relevant memories found.", and when Hindsight fails the model gets `Memory is unavailable: ...` and can answer without memory; the error is logged as a warning to the `logger` you pass.
+They take the bank, `tags` and `tagsMatch` like `HindsightMemory`, and `budget` (recall and reflect), `maxTokens` (recall), `async` and `bus` (retain), `timeout` and `logger` as named arguments. Their texts and defaults are the same as in the [Laravel AI SDK tools](#the-tools): a recall gives the memories most relevant first, a new user's empty bank is "No relevant memories found.", and when Hindsight fails the model gets `Memory is unavailable: ...` and can answer without memory; the error is logged as a warning to the `logger` you pass.
 
 `#[AsTool]` gives each tool a fixed name, so two `Recall` tools for two banks would both be `recall_memory`, and the toolbox would send every call to one of them. Register the second one under its own name:
 
@@ -735,6 +735,81 @@ $toolbox = new Toolbox(
     new ChainFactory([$factory, new ReflectionToolFactory()]),
 );
 ```
+
+### Queued retains with Symfony Messenger
+
+By default an exchange is sent to Hindsight during the request, and it is lost when the API is unavailable. With `symfony/messenger`, give `HindsightMemory` (or the `Retain` tool) the message bus and a worker stores it:
+
+```php
+$memory = new HindsightMemory($hindsight, $bank, bus: $bus);
+```
+
+You can also dispatch the message yourself:
+
+```php
+use Fedoseev\Hindsight\Symfony\Messenger\RetainMemory;
+
+$bus->dispatch(new RetainMemory("user-{$user->getId()}", 'Upgraded to the Pro plan.', tags: ['billing']));
+```
+
+`HindsightBundle` registers the handler. Route the message to a transport whose retries outlast an outage. These take about 35 minutes; Messenger's defaults give up after 7 seconds:
+
+```yaml
+# config/packages/messenger.yaml
+framework:
+    messenger:
+        failure_transport: failed
+        transports:
+            failed: 'doctrine://default?queue_name=failed'
+            memory:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options: { queue_name: memory }
+                retry_strategy: { max_retries: 5, delay: 10000, multiplier: 6, max_delay: 900000 }
+        routing:
+            Fedoseev\Hindsight\Symfony\Messenger\RetainMemory: memory
+```
+
+- **A retry never stores the memory twice.** The message carries its operation ID. If Hindsight got the first attempt and only the answer was lost, the next one returns the same operation. Pass `operationId` yourself when your code can dispatch the same event more than once.
+- **The memory keeps its time.** The message carries the moment it was created, not the one a worker got to it.
+- **A retry that cannot help is skipped.** A wrong API key or a rejected request goes to the failure transport at once. A refused connection, a timeout, `408`, `429` and `5xx` follow the retry strategy.
+
+The message is handled once Hindsight has accepted it. Facts are extracted on the server afterwards; see [Queued retains](#queued-retains) for operations that fail there.
+
+### Receive webhooks in Symfony
+
+With `symfony/webhook`, the bundle registers a parser that checks the signature of Hindsight webhooks:
+
+```yaml
+# config/packages/webhook.yaml
+framework:
+    webhook:
+        routing:
+            hindsight:
+                service: Fedoseev\Hindsight\Symfony\Webhook\HindsightRequestParser
+                secret: '%env(HINDSIGHT_WEBHOOK_SECRET)%'
+```
+
+Create the webhook with the URL `https://your-app.example/webhook/hindsight` and the same secret, and consume the events:
+
+```php
+use Fedoseev\Hindsight\Symfony\Webhook\HindsightEvent;
+use Symfony\Component\RemoteEvent\Attribute\AsRemoteEventConsumer;
+use Symfony\Component\RemoteEvent\Consumer\ConsumerInterface;
+use Symfony\Component\RemoteEvent\RemoteEvent;
+
+#[AsRemoteEventConsumer('hindsight')]
+final class NoteIndexed implements ConsumerInterface
+{
+    public function consume(RemoteEvent $event): void
+    {
+        if ($event instanceof HindsightEvent && $event->webhook->type === 'retain.completed') {
+            $this->notes->markIndexed($event->webhook->data['document_id']);
+        }
+    }
+}
+```
+
+Hindsight may deliver an event more than once, and `$event->getId()` stays the same. Store it with your own write if handling the event twice would matter.
 
 ## Memory tools for Neuron AI agents
 
@@ -918,7 +993,8 @@ To check a single HTTP call yourself, bind any PSR-18 client as `hindsight.http`
 - **OpenAPI checks validate requests and responses** against the pinned [1.1.0](tests/Fixtures/openapi-1.1.0.json), [1.2.1](tests/Fixtures/openapi-1.2.1.json) and [1.3.2](tests/Fixtures/openapi-1.3.2.json) documents, each call against the oldest one that has it. For knowledge banks, unit tests check the outgoing request and the integration test validates it against the running 1.3 server's OpenAPI document. The schema checks reject misspelled fields the server would otherwise ignore.
 - **CI starts real Hindsight 1.1.0, 1.2.0, 1.2.1, 1.2.3, 1.3.0 and 1.3.2 servers** (`hindsight-api-slim` with local ONNX embeddings and no LLM) and runs the integration suite against them, including a Laravel AI agent and a Symfony AI agent that each remember a fact from one conversation in the next. The 1.3 jobs also run the Markdown and PDF examples end to end.
 - **The fake is checked against the same OpenAPI document and against real servers.** A unit test validates the request and response for each endpoint the fake simulates. The integration suite compares tag filters, document replacement, missing banks, pagination, reading memories by ID, bank deletion, rejected retains and accepted timestamps with the real servers.
-- **Webhook deliveries of the real servers are replayed against the Laravel receiver.** The test receiver refuses the first delivery, the server signs and sends the event again, and both together dispatch one application event.
+- **Webhook deliveries of the real servers are replayed against the Laravel receiver and the Symfony parser.** The test receiver refuses the first delivery, the server signs and sends the event again, and in Laravel both together dispatch one application event.
+- **The Symfony bundle runs in a booted application.** `messenger:consume` retries a memory through an outage with one operation ID and sends a `401` to the failure transport, and a signed webhook travels from the route to a consumer.
 - **Queued retains run through Laravel's `queue:work --once` command** on the database queue driver, inside the test process with time travel: a job released while Hindsight answers `503` is stored once it is back, a retry after a lost answer sends the same operation ID, only the last failed attempt is reported, and a `401` fails the job without retries. Against a real server, a job run twice is one operation and one memory, while the same async retain sent twice without an operation ID stores two copies.
 - PHPStan at level 9. The client reads response fields without trusting their types, so an unexpected value from the server becomes `null` instead of a `TypeError`.
 
@@ -933,6 +1009,7 @@ Without an LLM the server cannot run reflect or mental models, so those are cove
 | Laravel AI SDK | 1.x | latest and lowest allowed |
 | Laravel MCP | 1.x | latest and lowest allowed |
 | Symfony AI agent | 0.15, 1.0 | 0.15 and 1.0.0-BETA1 |
+| Symfony (bundle, Messenger, Webhook) | 7.3+, 8 | 7.4 and the latest 8 |
 | Neuron AI | 4.1+ | latest and lowest allowed |
 | Hindsight API | 1.1, 1.2, 1.3 (pages need 1.2.1, knowledge banks need 1.3) | 1.1.0, 1.2.0, 1.2.1, 1.2.3, 1.3.0, 1.3.2 |
 | Guzzle | 7.15+, 8 | 7 and 8 |
