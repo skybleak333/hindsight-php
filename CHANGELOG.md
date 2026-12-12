@@ -4,6 +4,8 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-12
+
 ### Added
 
 - Receive webhooks in Laravel with the `ReceiveWebhook` controller. It checks the signature and dispatches `WebhookReceived` once per event. Repeated deliveries are acknowledged, an event whose listener failed is handled by the next delivery, and several secrets can be valid at a time.
@@ -204,7 +206,8 @@ First release. Tested against Hindsight 1.1.0, Laravel 12 and 13, and Laravel AI
 - `withTimeout()` for a copy of the client with a shorter timeout. The middleware and tools use short timeouts by default, so a hung server does not hold up an agent for two minutes.
 - `ConfigurationException` for a malformed URL, thrown when the client is created.
 
-[Unreleased]: https://github.com/skybleak333/hindsight-php/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/skybleak333/hindsight-php/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.21.0
 [0.20.0]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.20.0
 [0.19.2]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.2
 [0.19.1]: https://github.com/skybleak333/hindsight-php/releases/tag/v0.19.1
